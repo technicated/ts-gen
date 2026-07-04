@@ -1,0 +1,73 @@
+class RandomNumberGenerator {
+    static readonly math = new RandomNumberGenerator(() => (Math.random() * 2**32) >>> 0)
+
+    constructor(public readonly next: () => number) {}
+}
+
+class Gen<T> {
+    constructor(public readonly run: (rng: RandomNumberGenerator) => T) {}
+}
+
+function safeInteger(bounds: { min?: number, max?: number } = {}): Gen<number> {
+    const { min, max } = { min: Number.MIN_SAFE_INTEGER, max: Number.MAX_SAFE_INTEGER, ...bounds }
+    
+    const bigMin = BigInt(min)
+    const bigMax = BigInt(max)
+    const s = bigMax - bigMin + 1n
+
+    const _2L = 2n ** 64n
+
+    return new Gen((rng) => {
+        let __safe__ = 0
+
+        let x = (BigInt(rng.next()) << 32n) | BigInt(rng.next())
+        let m = x * s
+        let l = m % _2L
+
+        if (l < s) {
+            const t = (_2L - s) % s        
+            
+            while (l < t) {
+                if (__safe__++ > 100) {
+                    throw new Error('Unable to rand')
+                }
+
+                x = (BigInt(rng.next()) << 32n) | BigInt(rng.next())
+                m = x * s
+                l = m % _2L
+            }
+        }
+
+        return Number(bigMin + m / _2L)
+    })
+}
+
+
+const rng = new RandomNumberGenerator(
+    (() => {
+        const values = [0xFFFFFFFF, 0xFFFFFFFF]
+
+        return () => {
+            const v = values.shift()
+            if (v === undefined) {
+                throw new Error("No more values")
+            }
+            return v
+        }
+    })()
+)
+
+const g = safeInteger()
+console.log(g.run(rng), Number.MAX_SAFE_INTEGER)
+
+const collected = new Map<number, number>()
+
+for (let i = 0; i < 100000; i += 1) {
+    const k = g.run(rng)
+    const n = collected.get(k) || 0
+    collected.set(k, n + 1)
+}
+
+console.log([...collected.keys()].sort((a, b) => a - b))
+
+

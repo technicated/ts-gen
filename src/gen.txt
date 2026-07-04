@@ -1,0 +1,94 @@
+class RandomNumberGenerator {
+    static readonly math = new RandomNumberGenerator(() => (Math.random() * 2**32) >>> 0)
+
+    constructor(public readonly next: () => number) {}
+}
+
+class Gen<T> {
+    static readonly bool = new Gen((rng) => rng.next() % 2 === 0)
+
+    static zip<Values extends unknown[]>(
+        ...gens: { [K in keyof Values]: Gen<Values[K]> }
+    ): Gen<Values> {
+        return new Gen((rng) => gens.map((g) => g.run(rng)) as Values)
+    }
+
+    constructor(private readonly runFn: (rng: RandomNumberGenerator) => T) {}
+
+    run(): T
+    run(rng: RandomNumberGenerator): T
+    run(rng?: RandomNumberGenerator): T {
+        return this.runFn(rng ?? RandomNumberGenerator.math)
+    }
+
+    map<U>(transform: (value: T) => U): Gen<U> {
+        return new Gen((rng) => transform(this.runFn(rng)))
+    }
+
+    flatMap<U>(transform: (value: T) => Gen<U>): Gen<U> {
+        return new Gen((rng) => transform(this.runFn(rng)).runFn(rng))
+    }
+}
+
+const collected = {T: 0, F: 0}
+
+for (let i = 0; i < 100; i += 1) {
+    if (Gen.bool.run()) {
+        collected.T += 1
+    } else {
+        collected.F += 1
+    }
+}
+
+console.log(collected)
+
+const uuidLetter = Gen.frequency(
+    [1, Gen.digit],
+    [1, Gen.lowercaseLetter.filter((l) => l >= 'a' && l <= 'f')],
+)
+
+const dash = Gen.always('-')
+
+const uuid = Gen.zipWith(
+    (...values) => values.join(''),
+    uuidLetter.arrayOfCount(Gen.always(8)).map((v) => v.join('')),
+    dash,
+    uuidLetter.arrayOfCount(Gen.always(4)).map((v) => v.join('')),
+    dash,
+    uuidLetter.arrayOfCount(Gen.always(4)).map((v) => v.join('')),
+    dash,
+    uuidLetter.arrayOfCount(Gen.always(4)).map((v) => v.join('')),
+    dash,
+    uuidLetter.arrayOfCount(Gen.always(12)).map((v) => v.join('')),
+)
+
+// const letter = Gen.oneOf('1234567890abcdef').map(l => l!)
+//
+// const fourLetters = Gen.zipWith(
+//     (a, b, c, d) => `${a}${b}${c}${d}`,
+//     letter,
+//     letter,
+//     letter,
+//     letter,
+// )
+//
+// const dash = Gen.always('-')
+//
+// const uuid = Gen.zipWith(
+//     (...args) => args.join(''),
+//     fourLetters,
+//     fourLetters,
+//     dash,
+//     fourLetters,
+//     dash,
+//     fourLetters,
+//     dash,
+//     fourLetters,
+//     dash,
+//     fourLetters,
+//     fourLetters,
+//     fourLetters,
+// )
+//
+
+console.log(uuid.run(Math))
