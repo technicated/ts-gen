@@ -107,5 +107,6 @@ export default defineConfig(
     quotes: 'single',
     commaDangle: 'always-multiline',
     jsx: false,
+    arrowParens: true,
   }),
 )

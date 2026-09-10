@@ -13,6 +13,13 @@ import { RandomNumberGenerator } from './random-number-generator'
  */
 export class Gen<T> {
   /**
+   * A generator of random boolean values.
+   *
+   * The generated value is `true` or `false` with equal probability.
+   */
+  static readonly bool = new Gen((rng) => rng.next() % 2 === 0)
+
+  /**
    * Creates a new {@link Gen}.
    *
    * @param runFn The computation to execute. The provided
