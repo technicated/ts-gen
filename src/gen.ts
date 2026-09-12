@@ -20,6 +20,101 @@ export class Gen<Value> {
   static readonly bool = new Gen((rng) => rng.next() % 2 === 0)
 
   /**
+   * Creates a generator of random safe integers draw from the whole
+   * JavaScript's safe-integer range.
+   *
+   * @returns A generator that produces a random safe integer.
+   */
+  static safeInteger(): Gen<number>
+
+  /**
+   * Creates a generator of random safe integers greater than or equal to
+   * `min`.
+   *
+   * @param bounds Contains the inclusive lower bound.
+   *
+   * @returns A generator that produces a random safe integer in the range
+   * `[min, MAX_SAFE_INTEGER]`.
+   */
+  static safeInteger(bounds: { min: number }): Gen<number>
+
+  /**
+   * Creates a generator of random safe integers less than or equal to `max`.
+   *
+   * @param bounds Contains the inclusive upper bound.
+   *
+   * @returns A generator that produces a random safe integer in the range
+   * `[MIN_SAFE_INTEGER, max]`.
+   */
+  static safeInteger(bounds: { max: number }): Gen<number>
+
+  /**
+   * Creates a generator of random safe integers between `min` and `max`,
+   * inclusive.
+   *
+   * @param bounds The inclusive lower and upper bounds.
+   *
+   * @returns A generator that produces a random safe integer in the range
+   * `[min, max]`.
+   */
+  static safeInteger(bounds: { min: number, max: number }): Gen<number>
+
+  /**
+   * Creates a generator of uniformly distributed random safe integers.
+   *
+   * Both `min` and `max` are inclusive. If a bound is omitted, the
+   * corresponding limit of the JavaScript safe-integer range is used.
+   *
+   * @param bounds The inclusive bounds of the generated values.
+   *
+   * @returns A generator that produces a uniformly distributed random safe
+   * integer within the specified bounds.
+   */
+  static safeInteger(bounds: { min?: number, max?: number } = {}): Gen<number> {
+    const { min, max } = { min: Number.MIN_SAFE_INTEGER, max: Number.MAX_SAFE_INTEGER, ...bounds }
+
+    if (!Number.isSafeInteger(min)) throw new Error('"min" must be a safe integer.')
+    if (!Number.isSafeInteger(max)) throw new Error('"max" must be a safe integer.')
+    if (max < min) throw new Error('"max" must be >= "min"!')
+
+    // Use rejection sampling to map the 64-bit random value into the requested
+    // range without introducing modulo bias.
+
+    // BigInt is used because the intermediate multiplication can exceed the
+    // range safely representable by JavaScript numbers.
+
+    const bigMin = BigInt(min)
+    const bigMax = BigInt(max)
+    const s = bigMax - bigMin + 1n
+
+    const _2L = 2n ** 64n
+
+    return new Gen((rng) => {
+      // let __safe__ = 0
+
+      let x = (BigInt(rng.next()) << 32n) | BigInt(rng.next())
+      let m = x * s
+      let l = m % _2L
+
+      if (l < s) {
+        const t = (_2L - s) % s
+
+        while (l < t) {
+          // if (__safe__++ > 100) {
+          // throw new Error('Unable to rand')
+          // }
+
+          x = (BigInt(rng.next()) << 32n) | BigInt(rng.next())
+          m = x * s
+          l = m % _2L
+        }
+      }
+
+      return Number(bigMin + m / _2L)
+    })
+  }
+
+  /**
    * Creates a new {@link Gen}.
    *
    * @param runFn The computation to execute. The provided
@@ -99,6 +194,6 @@ export class Gen<Value> {
   static zip<Values extends unknown[]>(
     ...gens: { [K in keyof Values]: Gen<Values[K]> }
   ): Gen<Values> {
-    return new Gen((rng) => gens.map((g) => g.run(rng)) as Values)
+    return new Gen((rng) => gens.map((g) => g.runFn(rng)) as Values)
   }
 }
