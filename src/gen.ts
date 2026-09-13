@@ -221,9 +221,6 @@ export class Gen<Value> {
    * Returns a generator of transformed values, discarding `null` results and
    * retrying until a non-null value is produced.
    *
-   * The generator may execute `transform` an unbounded number of times if
-   * `transform` frequently returns `null`, or indefinitely if it always does.
-   *
    * @typeParam NewValue - The type of value produced by the transformation.
    *
    * @param transform A function that transforms each generated value into a
@@ -232,6 +229,10 @@ export class Gen<Value> {
    *
    * @returns A generator that produces the first non-null value returned by
    * `transform`.
+   *
+   * @remarks
+   * The generator may execute `transform` an unbounded number of times if
+   * `transform` frequently returns `null`, or indefinitely if it always does.
    */
   // eslint-disable-next-line @typescript-eslint/no-empty-object-type
   compactMap<NewValue extends {}>(transform: (value: Value) => NewValue | null): Gen<NewValue> {
@@ -239,6 +240,30 @@ export class Gen<Value> {
       while (true) {
         const result = transform(this.runFn(rng))
         if (result !== null) return result
+      }
+    })
+  }
+
+  /**
+   * Returns a generator of values which satisfy the specified predicate.
+   *
+   * Values for which `predicate` returns `false` are discarded and generation
+   * is retried with another value.
+   *
+   * @param predicate A function that determines whether a generated value
+   * satisfies the required condition.
+   *
+   * @returns A generator that produces values satisfying `predicate`.
+   *
+   * @remarks
+   * The generator may execute `predicate` an unbounded number of times if
+   * `predicate` frequently returns `false`, or indefinitely if it always does.
+   */
+  filter(predicate: (value: Value) => boolean): Gen<Value> {
+    return new Gen((rng) => {
+      while (true) {
+        const result = this.runFn(rng)
+        if (predicate(result)) return result
       }
     })
   }
