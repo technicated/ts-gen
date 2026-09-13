@@ -161,6 +161,8 @@ export class Gen<Value> {
     return this.runFn(rng ?? RandomNumberGenerator.default)
   }
 
+  // MARK: the magic trio
+
   /**
    * Transforms a generator of `Value`s into a generator of `NewValue`s by
    * applying a transformation, without changing its source of randomness.
@@ -211,5 +213,33 @@ export class Gen<Value> {
     ...gens: { [K in keyof Values]: Gen<Values[K]> }
   ): Gen<Values> {
     return new Gen((rng) => gens.map((g) => g.runFn(rng)) as Values)
+  }
+
+  // MARK: utilities
+
+  /**
+   * Returns a generator of transformed values, discarding `null` results and
+   * retrying until a non-null value is produced.
+   *
+   * The generator may execute `transform` an unbounded number of times if
+   * `transform` frequently returns `null`, or indefinitely if it always does.
+   *
+   * @typeParam NewValue - The type of value produced by the transformation.
+   *
+   * @param transform A function that transforms each generated value into a
+   * value or `null`. `null` results are discarded and the transformation is
+   * retried with another generated value.
+   *
+   * @returns A generator that produces the first non-null value returned by
+   * `transform`.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-empty-object-type
+  compactMap<NewValue extends {}>(transform: (value: Value) => NewValue | null): Gen<NewValue> {
+    return new Gen((rng) => {
+      while (true) {
+        const result = transform(this.runFn(rng))
+        if (result !== null) return result
+      }
+    })
   }
 }
