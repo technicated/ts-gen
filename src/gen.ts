@@ -20,6 +20,22 @@ export class Gen<Value> {
   static readonly bool = new Gen((rng) => rng.next() % 2 === 0)
 
   /**
+   * Creates a generator that always produces the specified value.
+   *
+   * The generated value does not depend on the {@link RandomNumberGenerator}
+   * provided when the generator is run.
+   *
+   * @typeParam Value - The type of the generated value.
+   *
+   * @param value The value to generate.
+   *
+   * @returns A generator that always produces `value`.
+   */
+  static always<Value>(value: Value): Gen<Value> {
+    return new Gen(() => value)
+  }
+
+  /**
    * Creates a generator of random safe integers draw from the whole
    * JavaScript's safe-integer range.
    *
