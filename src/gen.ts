@@ -267,4 +267,50 @@ export class Gen<Value> {
       }
     })
   }
+
+  /**
+   * Creates a generator that selects among multiple generators according to
+   * their relative weights.
+   *
+   * The probability of selecting a generator is proportional to its weight.
+   * For example, `frequency([1, a], [3, b])` selects `a` with probability 1/4
+   * and `b` with probability 3/4.
+   *
+   * Each weight must be a positive safe integer, and the sum of all weights
+   * must also be a safe integer.
+   *
+   * @typeParam Value - The type of value produced by the generators.
+   *
+   * @param distribution The generators and their relative weights. Each tuple
+   * consists of a positive weight and the generator to which that weight applies.
+   *
+   * @returns A generator that selects and runs one of the supplied generators
+   * according to their relative weights.
+   */
+  static frequency<Value>(...distribution: [[number, Gen<Value>], ...Array<[number, Gen<Value>]>]): Gen<Value> {
+    let total = 0
+
+    for (const [weight] of distribution) {
+      if (!Number.isSafeInteger(weight) || (weight <= 0)) {
+        throw new Error('Invalid distribution, weight must be a positive safe integer.')
+      }
+
+      total += weight
+
+      if (!Number.isSafeInteger(total)) {
+        throw new Error('Invalid distribution, total weight exceeds the safe integers range.')
+      }
+    }
+
+    return Gen.safeInteger({ min: 0, max: total - 1 }).flatMap((n) => {
+      let remaining = n
+
+      for (const [weight, generator] of distribution) {
+        remaining -= weight
+        if (remaining < 0) return generator
+      }
+
+      throw new Error('Unreachable')
+    })
+  }
 }
