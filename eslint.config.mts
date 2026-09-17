@@ -108,5 +108,6 @@ export default defineConfig(
     commaDangle: 'always-multiline',
     jsx: false,
     arrowParens: true,
+    braceStyle: '1tbs',
   }),
 )

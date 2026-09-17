@@ -7,6 +7,21 @@
  */
 export class RandomNumberGenerator {
   /**
+   * The default, cryptographically secure {@link RandomNumberGenerator}.
+   */
+  static readonly default = RandomNumberGenerator.crypto()
+
+  /**
+   * A {@link RandomNumberGenerator} which uses {@link Math.random()} as its
+   * source of randomness.
+   *
+   * This is not suitable for security-sensitive use because
+   * {@link Math.random()} is not a cryptographically secure source of
+   * randomness.
+   */
+  static readonly math = new RandomNumberGenerator(() => (Math.random() * 2 ** 32) >>> 0)
+
+  /**
    * Creates a new {@link RandomNumberGenerator} using the Web Crypto API.
    * Random values are generated in batches of {@link bufferSize} values.
    *
@@ -30,20 +45,72 @@ export class RandomNumberGenerator {
     })
   }
 
-  /**
-   * The default, cryptographically secure {@link RandomNumberGenerator}.
-   */
-  static readonly default = RandomNumberGenerator.crypto()
+  static xoshiro128(): RandomNumberGenerator
+  static xoshiro128(seed: number): RandomNumberGenerator
+  static xoshiro128(unsafeState: [number, number, number, number]): RandomNumberGenerator
 
-  /**
-   * A {@link RandomNumberGenerator} which uses {@link Math.random()} as its
-   * source of randomness.
-   *
-   * This is not suitable for security-sensitive use because
-   * {@link Math.random()} is not a cryptographically secure source of
-   * randomness.
-   */
-  static readonly math = new RandomNumberGenerator(() => (Math.random() * 2 ** 32) >>> 0)
+  static xoshiro128(
+    ...args: [seed: number] | [unsafeState: [number, number, number, number]]
+  ): RandomNumberGenerator {
+    let [s0, s1, s2, s3] = (() => {
+      if (Array.isArray(args[0])) {
+        return args[0]
+      } else {
+        const seed = args[0]
+
+        if (!Number.isSafeInteger(seed)) {
+          throw new Error(`Invalid seed ${seed}, must be a safe integer.`)
+        }
+
+        let splitMixState = BigInt.asUintN(64, BigInt(seed))
+
+        const nextSplitMix64 = (): bigint => {
+          splitMixState = BigInt.asUintN(
+            64,
+            splitMixState + 0x9e3779b97f4a7c15n,
+          )
+
+          let z = splitMixState
+
+          z = BigInt.asUintN(
+            64,
+            (z ^ (z >> 30n)) * 0xbf58476d1ce4e5b9n,
+          )
+
+          z = BigInt.asUintN(
+            64,
+            (z ^ (z >> 27n)) * 0x94d049bb133111ebn,
+          )
+
+          return BigInt.asUintN(64, z ^ (z >> 31n))
+        }
+
+        const z0 = nextSplitMix64()
+        const z1 = nextSplitMix64()
+
+        return [Number(z0 & 0xffffffffn), (Number(z0 >> 32n)), (Number(z1 & 0xffffffffn)), (Number(z1 >> 32n))]
+      }
+    })()
+
+    const rotl = (x: number, k: number): number => (x << k) | (x >>> (32 - k))
+
+    return new RandomNumberGenerator(() => {
+      const result = rotl(s0 + s3, 7) + s0
+
+      const t = s1 << 9
+
+      s2 ^= s0
+      s3 ^= s1
+      s1 ^= s2
+      s0 ^= s3
+
+      s2 ^= t
+
+      s3 = rotl(s3, 11)
+
+      return result >>> 0
+    })
+  }
 
   /**
    * Creates a new {@link RandomNumberGenerator}.
