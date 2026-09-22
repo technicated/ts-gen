@@ -83,3 +83,18 @@ test('elementOf', (t) => {
   t.deepEqual('hello', Gen.elementOf(['hello', 'goodbye']).run(t.context.rng))
   t.deepEqual('goodbye', Gen.always(['hello', 'goodbye']).element().run(t.context.rng))
 })
+
+test('number', (t) => {
+  t.deepEqual([
+    0.2747170139212095,
+    0.7194105897209213,
+    0.23642878317643257,
+    0.7995037001060141,
+    0.9279865222968557,
+    0.1683312391095797,
+    0.46562875097718137,
+    0.20491904670548122,
+    0.286294144425675,
+    0.017499953740108154,
+  ], Gen.number().arrayOfLength(Gen.always(10)).run(t.context.rng))
+})

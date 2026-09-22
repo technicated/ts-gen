@@ -101,6 +101,22 @@ export class Gen<Value> {
   }
 
   /**
+   * Creates a generator of uniformly distributed random numbers in the range
+   * `[0, 1)`.
+   *
+   * @returns A generator that produces a random number greater than or equal
+   * to `0` and strictly less than `1`.
+   */
+  static number(): Gen<number> {
+    return new Gen((rng) => {
+      const hi = rng.next() >>> 5
+      const lo = rng.next() >>> 6
+
+      return (hi * 2 ** 26 + lo) / 2 ** 53
+    })
+  }
+
+  /**
    * Creates a generator of random safe integers draw from the whole
    * JavaScript's safe-integer range.
    *
