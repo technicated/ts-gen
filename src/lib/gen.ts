@@ -1,4 +1,5 @@
 import { RandomNumberGenerator } from './random-number-generator'
+import { defaultRng } from './rngs'
 
 /**
  * A computation that produces a value of type {@link T} using a
@@ -6,8 +7,7 @@ import { RandomNumberGenerator } from './random-number-generator'
  *
  * A `Gen` can be executed with a specific random number generator, which is
  * useful when deterministic or otherwise controlled randomness is required.
- * When no generator is provided, {@link RandomNumberGenerator.default} is
- * used.
+ * When no generator is provided, {@link defaultRng} is used.
  *
  * @typeParam T The type of value produced by the computation.
  */
@@ -140,8 +140,8 @@ export class Gen<Value> {
   constructor(private readonly runFn: (rng: RandomNumberGenerator) => Value) {}
 
   /**
-   * Executes the computation using {@link RandomNumberGenerator.default} as
-   * the source of randomness.
+   * Executes the computation using {@link defaultRng} as the source of
+   * randomness.
    *
    * @returns The value produced by the computation.
    */
@@ -158,7 +158,7 @@ export class Gen<Value> {
   run(rng: RandomNumberGenerator): Value
 
   run(rng?: RandomNumberGenerator): Value {
-    return this.runFn(rng ?? RandomNumberGenerator.default)
+    return this.runFn(rng ?? defaultRng)
   }
 
   // MARK: the magic trio

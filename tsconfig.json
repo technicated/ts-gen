@@ -5,7 +5,7 @@
     "outDir": "build/main",
     "rootDir": "src",
     "module": "nodenext",
-"moduleResolution": "nodenext",
+    "moduleResolution": "nodenext",
     "declaration": true,
     "inlineSourceMap": true,
     "strict": true,  

@@ -1,1 +1,3 @@
-export const answer = () => 42
+export * from './lib/gen'
+export * from './lib/random-number-generator'
+export * as rngs from './lib/rngs'
