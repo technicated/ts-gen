@@ -49,17 +49,37 @@ test('always', (t) => {
   t.deepEqual(42, gen.run(t.context.rng))
 })
 
-// test('arrayOf', (t) => {
-//   const gen = Gen.safeInteger({ min: 1, max: 100 }).arrayOf(Gen.safeInteger({ min: 2, max: 10 }))
-//   t.deepEqual([1, 49, 67], gen.run(t.context.rng))
-// })
+test('arrayOf', (t) => {
+  const gen = Gen.safeInteger({ min: 1, max: 100 })
+    .arrayOfLength(Gen.safeInteger({ min: 2, max: 10 }))
 
-// test('arrayOf degenerate case', (t) => {
-//   const gen = Gen.safeInteger({ min: 1, max: 100 }).arrayOf(Gen.safeInteger({ min: 2, max: 10 }))
-//   t.deepEqual([1, 49, 67], gen.run(t.context.rng))
-// })
+  t.deepEqual([72, 24, 80, 93], gen.run(t.context.rng))
+})
 
-// test('frequency', (t) => {
-//   const gen = Gen.frequency([1, Gen.always(1)], [4, Gen.always(null)])
-//   t.deepEqual([1, 1, null], gen.arrayOf(Gen.always(10)).run(t.context.rng))
-// })
+test('arrayOf (degenerate case)', (t) => {
+  const gen = Gen.safeInteger({ min: 1, max: 100 })
+    .arrayOfLength(Gen.safeInteger({ min: 0, max: 0 }))
+
+  t.deepEqual([], gen.run(t.context.rng))
+})
+
+test('frequency', (t) => {
+  const gen = Gen.frequency([1, Gen.always(1)], [4, Gen.always(null)])
+  t.deepEqual(
+    [null, null, null, null, null, 1, null, null, null, 1],
+    gen.arrayOfLength(Gen.always(10)).run(t.context.rng),
+  )
+})
+
+test('nullable', (t) => {
+  const gen = Gen.bool.nullable([1, 3])
+  t.deepEqual(
+    [null, null, true, false, false, true, null, true, null, true],
+    gen.arrayOfLength(Gen.always(10)).run(t.context.rng),
+  )
+})
+
+test('elementOf', (t) => {
+  t.deepEqual('hello', Gen.elementOf(['hello', 'goodbye']).run(t.context.rng))
+  t.deepEqual('goodbye', Gen.always(['hello', 'goodbye']).element().run(t.context.rng))
+})
