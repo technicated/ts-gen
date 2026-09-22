@@ -98,6 +98,8 @@ test('shuffled', (t) => {
   )
 })
 
+// ---------------------------------------------------------------------------------------------------------
+
 test('number', (t) => {
   t.deepEqual([
     0.2747170139212095,
@@ -111,4 +113,22 @@ test('number', (t) => {
     0.286294144425675,
     0.017499953740108154,
   ], Gen.number().arrayOfLength(Gen.always(10)).run(t.context.rng))
+})
+
+test('object', (t) => {
+  const g = Gen.zip(
+    Gen.safeInteger({ min: 'a'.charCodeAt(0), max: 'z'.charCodeAt(0) }).map((n) => String.fromCharCode(n)),
+    Gen.bool,
+  ).object(Gen.always(10))
+
+  t.deepEqual({
+    a: true,
+    h: false,
+    m: true,
+    p: false,
+    q: false,
+    r: true,
+    u: true,
+    w: true,
+  }, g.run(t.context.rng))
 })
