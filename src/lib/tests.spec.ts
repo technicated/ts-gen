@@ -84,6 +84,20 @@ test('elementOf', (t) => {
   t.deepEqual('goodbye', Gen.always(['hello', 'goodbye']).element().run(t.context.rng))
 })
 
+test('shuffled', (t) => {
+  const suit = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K']
+
+  t.deepEqual(
+    ['9', 'J', '10', 'Q', '5', 'K', '4', '2', '3', 'A', '6', '7', '8'],
+    Gen.shuffled(suit).run(t.context.rng),
+  )
+
+  t.deepEqual(
+    ['A', 'Q', '9', '2', '3', '5', '4', '10', 'J', 'K', '8', '7', '6'],
+    Gen.always(suit).shuffled().run(t.context.rng),
+  )
+})
+
 test('number', (t) => {
   t.deepEqual([
     0.2747170139212095,
