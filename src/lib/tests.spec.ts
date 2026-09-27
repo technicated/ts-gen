@@ -132,3 +132,10 @@ test('object', (t) => {
     w: true,
   }, g.run(t.context.rng))
 })
+
+test('set', (t) => {
+  const g = Gen.safeInteger({ min: 'a'.charCodeAt(0), max: 'z'.charCodeAt(0) }).map((n) => String.fromCharCode(n))
+    .set(Gen.always(10))
+
+  t.deepEqual(new Set(['h', 's', 'g', 'u', 'y', 'e', 'm', 'f', 'a']), g.run(t.context.rng))
+})

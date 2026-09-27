@@ -485,6 +485,42 @@ export class Gen<Value> {
   }
 
   /**
+   * Creates a generator that produces a `Set` from randomly generated values.
+   *
+   * The generator produces exactly the specified number of values, but
+   * duplicate values are discarded by the set. Consequently, the resulting set
+   * contains at most the specified number of elements.
+   *
+   * If the generated count is less than or equal to zero, an empty set is
+   * produced.
+   *
+   * @param maxCount A generator that determines the maximum number of elements
+   * in the generated set.
+   *
+   * @returns A generator that produces a set containing at most `maxCount`
+   * distinct values.
+   */
+  set(maxCount: Gen<number>): Gen<Set<Value>> {
+    return maxCount.flatMap((n) => {
+      if (!Number.isSafeInteger(n)) {
+        throw new Error('Invalid count generated for `Gen.set()`.')
+      }
+
+      if (n <= 0) return Gen.always(new Set())
+
+      return new Gen((rng) => {
+        const result = new Set<Value>()
+
+        for (let i = 0; i < n; i += 1) {
+          result.add(this.runFn(rng))
+        }
+
+        return result
+      })
+    })
+  }
+
+  /**
    * Creates a generator that produces a shuffled copy of each generated array.
    *
    * Each possible permutation of a generated array has equal probability of
