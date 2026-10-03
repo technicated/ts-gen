@@ -23,8 +23,8 @@ export class Gen<Value> {
   static readonly ascii = Gen.safeInteger({ min: 0, max: 127 }).map((n) => String.fromCodePoint(n))
   static readonly digit = Gen.unicodeScalarValue({ min: '0', max: '9' })
   static readonly latin1 = Gen.safeInteger({ min: 0, max: 255 }).map((n) => String.fromCodePoint(n))
-  static readonly letter = Gen.elementOf([...'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ']).map((v) => v!)
-  static readonly letterOrNumber = Gen.elementOf([...'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789']).map((v) => v!)
+  static readonly letter = Gen.elementOf('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ').map((v) => v!)
+  static readonly letterOrNumber = Gen.elementOf('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789').map((v) => v!)
   static readonly lowercaseLetter = Gen.unicodeScalarValue({ min: 'a', max: 'z' })
   static readonly uppercaseLetter = Gen.unicodeScalarValue({ min: 'A', max: 'Z' })
 
@@ -118,20 +118,25 @@ export class Gen<Value> {
   }
 
   /**
-   * Creates a generator that randomly selects an element from an array.
+   * Creates a generator that randomly selects an element from a finite
+   * iterable.
    *
-   * Each element has an equal probability of being selected. If the array is
-   * empty, the generator always produces `null`.
+   * Each element is equally likely to be selected. The iterable is
+   * materialized when this method is called, and the resulting generator
+   * selects from that collection each time it is run.
    *
-   * @typeParam Value - The type of elements in the array.
+   * If the iterable is empty, the generator always produces `null`.
    *
-   * @param array The array from which to select an element.
+   * @typeParam Value - The type of elements in the iterable.
+   *
+   * @param collection The finite iterable from which to select an element.
    *
    * @returns A generator that produces a randomly selected element from
-   * `array`, or `null` if the array is empty.
+   * `collection`, or `null` if the iterable is empty.
    */
   // eslint-disable-next-line @typescript-eslint/no-empty-object-type
-  static elementOf<Value extends {}>(array: Value[]): Gen<Value | null> {
+  static elementOf<Value extends {}>(collection: Iterable<Value>): Gen<Value | null> {
+    const array = [...collection]
     if (array.length === 0) return Gen.always(null)
     return Gen.safeInteger({ min: 0, max: array.length - 1 }).map((idx) => array[idx])
   }
