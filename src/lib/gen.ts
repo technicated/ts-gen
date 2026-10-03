@@ -20,6 +20,14 @@ export class Gen<Value> {
    */
   static readonly bool = new Gen((rng) => rng.next() % 2 === 0)
 
+  static readonly ascii = Gen.safeInteger({ min: 0, max: 127 }).map((n) => String.fromCodePoint(n))
+  static readonly digit = Gen.unicodeScalarValue({ min: '0', max: '9' })
+  static readonly latin1 = Gen.safeInteger({ min: 0, max: 255 }).map((n) => String.fromCodePoint(n))
+  static readonly letter = Gen.elementOf([...'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ']).map((v) => v!)
+  static readonly letterOrNumber = Gen.elementOf([...'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789']).map((v) => v!)
+  static readonly lowercaseLetter = Gen.unicodeScalarValue({ min: 'a', max: 'z' })
+  static readonly uppercaseLetter = Gen.unicodeScalarValue({ min: 'A', max: 'Z' })
+
   /**
    * Creates a generator that always produces the specified value.
    *
