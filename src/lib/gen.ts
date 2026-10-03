@@ -1,5 +1,6 @@
 import { RandomNumberGenerator } from './random-number-generator'
 import { defaultRng } from './rngs'
+import { getCodePoint } from './string-helpers'
 
 /**
  * A computation that produces a value of type {@link T} using a
@@ -33,6 +34,79 @@ export class Gen<Value> {
    */
   static always<Value>(value: Value): Gen<Value> {
     return new Gen(() => value)
+  }
+
+  /**
+   * Returns a generator of random Unicode code points.
+   *
+   * The generated code point is uniformly distributed across the specified
+   * inclusive range. If no bounds are provided, the full Unicode code point
+   * range from `U+0000` to `U+10FFFF` is used.
+   *
+   * @returns A generator that produces a uniformly distributed random Unicode
+   * code point.
+   */
+  static codePoint(): Gen<string>
+
+  /**
+   * Returns a generator of random Unicode code points greater than or equal to
+   * `min`.
+   *
+   * @param bounds Contains the inclusive lower bound of the generated code
+   * points.
+   *
+   * @returns A generator that produces a uniformly distributed random Unicode
+   * code point from `min` through `U+10FFFF`.
+   */
+  static codePoint(bounds: { min: string }): Gen<string>
+
+  /**
+   * Returns a generator of random Unicode code points less than or equal to
+   * `max`.
+   *
+   * @param bounds Contains the inclusive upper bound of the generated code
+   * points.
+   *
+   * @returns A generator that produces a uniformly distributed random Unicode
+   * code point from `U+0000` through `max`.
+   */
+  static codePoint(bounds: { max: string }): Gen<string>
+
+  /**
+   * Returns a geenrator of random Unicode code point within the specified
+   * inclusive range.
+   *
+   * @param bounds The inclusive lower and upper bounds of the generated code
+   * points.
+   *
+   * @returns A generator that produces a uniformly distributed random Unicode
+   * code point from `min` through `max`.
+   */
+  static codePoint(bounds: { min: string, max: string }): Gen<string>
+
+  /**
+   * Returns a generator of random Unicode code point within the specified
+   * inclusive range.
+   *
+   * A bound must contain exactly one Unicode code point. The bounds themselves
+   * may be any Unicode code point, including surrogate code points.
+   *
+   * @param bounds The inclusive bounds of the generated code points. An
+   * omitted `min` defaults to `U+0000`, and an omitted `max` defaults to
+   * `U+10FFFF`.
+   *
+   * @returns A generator that produces a uniformly distributed random Unicode
+   * code point within the specified range.
+   */
+  static codePoint(bounds: { min?: string, max?: string } = {}): Gen<string> {
+    const min = bounds.min === undefined ? 0x0000 : getCodePoint(bounds.min, 'min bound')
+    const max = bounds.max === undefined ? 0x10FFFF : getCodePoint(bounds.max, 'max bound')
+
+    if (min > max) {
+      throw new Error('Invalid code point bounds: min is greater than max.')
+    }
+
+    return Gen.safeInteger({ min, max }).map((n) => String.fromCodePoint(n))
   }
 
   /**
@@ -238,6 +312,89 @@ export class Gen<Value> {
 
       return result
     })
+  }
+
+  /**
+   * Returns a generator of random Unicode scalar values.
+   *
+   * The generated scalar value is uniformly distributed across the specified
+   * inclusive range, excluding surrogate code points (`U+D800` through
+   * `U+DFFF`). If no bounds are provided, the full Unicode scalar value range
+   * is used.
+   *
+   * @returns A generator that produces a uniformly distributed random Unicode
+   * scalar value.
+   */
+  static unicodeScalarValue(): Gen<string>
+
+  /**
+   * Returns a generator of random Unicode scalar values greater than or equal
+   * to `min`.
+   *
+   * @param bounds The inclusive lower bound of the generated scalar values.
+   *
+   * @returns A generator that produces a uniformly distributed random Unicode
+   * scalar value from `min` through `U+10FFFF`, excluding surrogate code
+   * points.
+   */
+  static unicodeScalarValue(bounds: { min: string }): Gen<string>
+
+  /**
+   * Returns a generator of random Unicode scalar values less than or equal to
+   * `max`.
+   *
+   * @param bounds The inclusive upper bound of the generated scalar values.
+   *
+   * @returns A generator that produces a uniformly distributed random Unicode
+   * scalar value from `U+0000` through `max`, excluding surrogate code points.
+   */
+  static unicodeScalarValue(bounds: { max: string }): Gen<string>
+
+  /**
+   * Returns a generator of random Unicode scalar values within the specified
+   * inclusive range.
+   *
+   * @param bounds The inclusive lower and upper bounds of the generated scalar
+   * values.
+   *
+   * @returns A generator that produces a uniformly distributed random Unicode
+   * scalar value from `min` through `max`, excluding surrogate code points.
+   */
+  static unicodeScalarValue(bounds: { min: string, max: string }): Gen<string>
+
+  /**
+   * Returns a generator of random Unicode scalar values within the specified
+   * inclusive range.
+   *
+   * A bound must contain exactly one Unicode code point. Surrogate code points
+   * may be specified as bounds, but are never produced by the generator.
+   * An omitted `min` defaults to `U+0000`, and an omitted `max` defaults to
+   * `U+10FFFF`.
+   *
+   * If the specified range contains no Unicode scalar values (i.e. it only
+   * consists of surrogate code points), an error is thrown.
+   *
+   * @param bounds The inclusive bounds of the generated scalar values.
+   *
+   * @returns A generator that produces a uniformly distributed random Unicode
+   * scalar value within the specified range, excluding surrogate code points
+   * (`U+D800` through `U+DFFF`).
+   */
+  static unicodeScalarValue(bounds: { min?: string, max?: string } = {}): Gen<string> {
+    const min = bounds.min === undefined ? 0x0000 : getCodePoint(bounds.min, 'min bound')
+    const max = bounds.max === undefined ? 0x10FFFF : getCodePoint(bounds.max, 'max bound')
+
+    if (min > max) {
+      throw new Error('Invalid code point bounds: min is greater than max.')
+    }
+
+    if (min >= 0xD800 && max <= 0xDFFF) {
+      throw new Error('Invalid Unicode scalar value bounds: range contains no scalar values.')
+    }
+
+    return Gen.safeInteger({ min, max })
+      .filter((n) => n < 0xD800 || n > 0xDFFF)
+      .map((n) => String.fromCodePoint(n))
   }
 
   /**
