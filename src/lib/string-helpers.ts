@@ -1,19 +1,19 @@
 export function getCodePoint(value: string, name: string): number {
-  let result: number | null = null
-
-  for (const c of value) {
-    if (result !== null) {
-      // more than 1 code point, reset `result` and `break` to trigger the error
-      result = null
-      break
-    }
-
-    result = c.codePointAt(0)!
-  }
-
-  if (result === null) {
+  if (!isCodePoint(value)) {
     throw new Error(`Invalid ${name}, must contain exactly one code point.`)
   }
 
-  return result
+  return value.codePointAt(0)!
+}
+
+export function isCodePoint(value: string): boolean {
+  let found = false
+
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  for (const _ of value) {
+    if (found) return false
+    found = true
+  }
+
+  return found
 }
