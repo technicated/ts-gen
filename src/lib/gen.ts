@@ -14,18 +14,63 @@ import { getCodePoint } from './string-helpers'
  */
 export class Gen<Value> {
   /**
+   * A generator of random ASCII character.
+   *
+   * The generated character is uniformly distributed across the 128 characters
+   * in the ASCII character set, from `U+0000` through `U+007F`.
+   */
+  static readonly ascii = Gen.safeInteger({ min: 0, max: 127 }).map((n) => String.fromCodePoint(n))
+
+  /**
    * A generator of random boolean values.
    *
    * The generated value is `true` or `false` with equal probability.
    */
   static readonly bool = new Gen((rng) => rng.next() % 2 === 0)
 
-  static readonly ascii = Gen.safeInteger({ min: 0, max: 127 }).map((n) => String.fromCodePoint(n))
+  /**
+   * A generator of random decimal digits.
+   *
+   * The generated character is uniformly distributed from `'0'` through `'9'`.
+   */
   static readonly digit = Gen.unicodeScalarValue({ min: '0', max: '9' })
+
+  /**
+   * A generator of random Latin-1 characters.
+   *
+   * The generated character is uniformly distributed across the 256 code
+   * points from `U+0000` through `U+00FF`.
+   */
   static readonly latin1 = Gen.safeInteger({ min: 0, max: 255 }).map((n) => String.fromCodePoint(n))
+
+  /**
+   * A generator of random Latin letters.
+   *
+   * The generated character is uniformly distributed across the 26 lowercase
+   * and 26 uppercase letters of the English alphabet.
+   */
   static readonly letter = Gen.elementOf('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ').map((v) => v!)
+
+  /**
+   * A generator of random Latin letters or decimal digits.
+   *
+   * The generated character is uniformly distributed across the 26 lowercase
+   * letters, 26 uppercase letters, and 10 decimal digits.
+   */
   static readonly letterOrNumber = Gen.elementOf('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789').map((v) => v!)
+
+  /**
+   * A generator of random lowercase Latin letters.
+   *
+   * The generated character is uniformly distributed from `'a'` through `'z'`.
+   */
   static readonly lowercaseLetter = Gen.unicodeScalarValue({ min: 'a', max: 'z' })
+
+  /**
+   * A generator of random uppercase Latin letters.
+   *
+   * The generated character is uniformly distributed from `'A'` through `'Z'`.
+   */
   static readonly uppercaseLetter = Gen.unicodeScalarValue({ min: 'A', max: 'Z' })
 
   /**
