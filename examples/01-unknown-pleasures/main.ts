@@ -1,54 +1,40 @@
 import { Gen } from '../../src'
+import { Rect } from '../helpers/rect'
 
-const canvas = document.querySelector<HTMLCanvasElement>('#canvas')!
-
-canvas.width = 600
-canvas.height = 600
-canvas.style.border = '2px solid black'
-
-const context = canvas.getContext('2d')!
-
-context.strokeStyle = 'red'
-
-const coordGen = Gen.safeInteger({ min: 10, max: 590 })
-const pointGen = Gen.zip(coordGen, coordGen).map(([x, y]) => ({ x, y }))
-const points = pointGen.arrayOfLength(Gen.safeInteger({ min: 10, max: 20 })).run()
-
-context.beginPath()
-const first = points.shift()!
-context.moveTo(first.x, first.y)
-points.forEach((p) => context.lineTo(p.x, p.y))
-context.closePath()
-context.stroke()
-
-// ----------------------------------------------------------------------------------------------------
-
-context.clearRect(0, 0, 600, 600)
+const canvasRect = new Rect(0, 0, 600, 600)
+const mainArea = canvasRect.insetBy(130, 100)
+const numLines = 80
+const numSegments = 80
 
 const svgGen: Gen<SVGSVGElement> = new Gen(() => {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
 
   svg.setAttribute(
     'viewBox',
-    // `${canvasRect.minX} ${canvasRect.minY} ${canvasRect.width} ${canvasRect.height}`,
-    '0 0 600 600',
+    `${canvasRect.minX} ${canvasRect.minY} ${canvasRect.width} ${canvasRect.height}`,
   )
 
   svg.style.border = '1px solid red'
   svg.style.backgroundColor = 'black'
-  svg.style.width = '600px'// `${canvasRect.width}px`
-  svg.style.height = '600px'// `${canvasRect.height}px`
+  svg.style.width = `${canvasRect.width}px`
+  svg.style.height = `${canvasRect.height}px`
 
-  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-  path.setAttribute('d', 'M 10 10 L 210 10 L 210 210 L 10 210 Z')
-  path.setAttribute('stroke', 'red')
-  path.setAttribute('fill', 'cyan')
-  svg.append(path)
+  const path1 = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+  path1.setAttribute('d', 'M 10 10 L 210 10 L 210 210 L 10 210 Z')
+  path1.setAttribute('stroke', 'red')
+  path1.setAttribute('fill', 'cyan')
+  svg.append(path1)
+
+  const path2 = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+  path2.setAttribute('d', 'M 80 80 L 280 80 L 280 280 L 80 280 Z')
+  path2.setAttribute('stroke', 'red')
+  path2.setAttribute('fill', 'green')
+  svg.append(path2)
 
   return svg
 })
 
-const div = document.querySelector<HTMLCanvasElement>('#dov')!
+const div = document.querySelector<HTMLCanvasElement>('#container')!
 
 const svg = svgGen.run()
 div.appendChild(svg)
