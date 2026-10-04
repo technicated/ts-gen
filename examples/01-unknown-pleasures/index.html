@@ -7,7 +7,39 @@
   </head>
 
   <body>
-    <div id="container"></div>
+    <div style="display: flex">
+      <div id="container"></div>
+
+      <div style="display: grid; grid-template-columns: 100px auto; margin: 50px; border: 1px solid red">
+        <h1>RNG</h1>
+        <div></div>
+
+        <div>
+          <input checked id="crypto-rng" name="rng" type="radio" value="crypto"/>
+          <label>crypto</label>
+        </div>
+
+        <button id="run-crypto" style="height: 20px">Run!</button>
+
+         <div>
+          <input id="math-rng" name="rng" type="radio" value="math"/>
+          <label>math</label>
+        </div>
+
+        <div></div>
+
+         <div>
+          <input id="xoshiro-rng" name="rng" type="radio" value="xoshiro"/>
+          <label>xoshiro</label>
+        </div>
+
+        <div>
+          <label>Seed</label>
+          <input id="xoshiro-seed" type="number" value="0"/>
+        </div>
+      </div>
+    </div>
+
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

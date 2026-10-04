@@ -1,5 +1,78 @@
-import { Gen } from '../../src'
-import { Rect, Path, stride } from '../helpers'
+import { Gen, RandomNumberGenerator } from '../../src'
+import { crypto, defaultRng, math, xoshiro128 } from '../../src/lib/rngs'
+import { Rect, Path, stride, Feature, Store, makeState } from '../helpers'
+
+type RngSelection = 'crypto' | 'math' | 'xoshiro'
+
+interface State {
+  rng: RngSelection
+  xoshiroSeed: number
+}
+
+const State = makeState<State>({ rng: 'crypto', xoshiroSeed: 0 })
+
+type Action = { case: 'changeRng', selection: RngSelection }
+  | { case: 'changeXoshiroSeed', value: number }
+
+class ExmapleFeature extends Feature<State, Action> {
+  override update(state: State, action: Action): State {
+    switch (action.case) {
+      case 'changeRng': {
+        return { ...state, rng: action.selection }
+      }
+      case 'changeXoshiroSeed': {
+        return { ...state, xoshiroSeed: action.value }
+      }
+    }
+  }
+}
+
+const store = new Store(State(), new ExmapleFeature())
+
+store.addStateListener((oldState, newState) => {
+  if (newState.rng !== oldState.rng) {
+    switch (newState.rng) {
+      case 'crypto': {
+        draw(defaultRng)
+        break
+      }
+      case 'math': {
+        draw(math)
+        break
+      }
+      case 'xoshiro': {
+        draw(xoshiro128(newState.xoshiroSeed))
+        break
+      }
+    }
+  } else if (newState.xoshiroSeed !== oldState.xoshiroSeed) {
+    if (newState.rng === 'xoshiro') {
+      draw(xoshiro128(newState.xoshiroSeed))
+    }
+  }
+})
+
+document.querySelector<HTMLInputElement>('#crypto-rng')!.addEventListener('change', () => {
+  store.send({ case: 'changeRng', selection: 'crypto' })
+})
+
+document.querySelector<HTMLInputElement>('#run-crypto')!.addEventListener('click', () => {
+  if (store.state.rng === 'crypto') {
+    draw(defaultRng)
+  }
+})
+
+document.querySelector<HTMLInputElement>('#math-rng')!.addEventListener('change', () => {
+  store.send({ case: 'changeRng', selection: 'math' })
+})
+
+document.querySelector<HTMLInputElement>('#xoshiro-rng')!.addEventListener('change', () => {
+  store.send({ case: 'changeRng', selection: 'xoshiro' })
+})
+
+document.querySelector<HTMLInputElement>('#xoshiro-seed')!.addEventListener('change', function () {
+  store.send({ case: 'changeXoshiroSeed', value: parseInt(this.value) })
+})
 
 const canvasRect = new Rect(0, 0, 600, 600)
 const mainArea = canvasRect.insetBy(130, 100)
@@ -121,5 +194,13 @@ const svgGen: Gen<SVGSVGElement> = pathsGen.map((paths) => {
 
 const div = document.querySelector<HTMLCanvasElement>('#container')!
 
-const svg = svgGen.run()
-div.appendChild(svg)
+function draw(rng: RandomNumberGenerator): void {
+  for (const child of div.children) {
+    div.removeChild(child)
+  }
+
+  const svg = svgGen.run(rng)
+  div.appendChild(svg)
+}
+
+draw(crypto(1024))
