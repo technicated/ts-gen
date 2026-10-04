@@ -6,7 +6,22 @@ const mainArea = canvasRect.insetBy(130, 100)
 const numLines = 80
 const numSegments = 80
 
-const svgGen: Gen<SVGSVGElement> = new Gen(() => {
+const pathGen: Gen<SVGPathElement> = Gen.zip(
+  Gen.safeInteger({ min: 100, max: 500 }),
+  Gen.safeInteger({ min: 100, max: 500 }),
+  Gen.safeInteger({ min: 100, max: 500 }),
+  Gen.safeInteger({ min: 100, max: 500 }),
+).map(([x1, y1, x2, y2]) => {
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+  path.setAttribute('d', `M ${x1} ${y1} L ${x2} ${y2}`)
+  path.setAttribute('stroke', 'red')
+  path.setAttribute('fill', 'cyan')
+  return path
+})
+
+const pathsGen: Gen<Array<SVGPathElement>> = pathGen.arrayOfLength(Gen.safeInteger({ min: 5, max: 20 }))
+
+const svgGen: Gen<SVGSVGElement> = pathsGen.map((paths) => {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
 
   svg.setAttribute(
@@ -19,17 +34,9 @@ const svgGen: Gen<SVGSVGElement> = new Gen(() => {
   svg.style.width = `${canvasRect.width}px`
   svg.style.height = `${canvasRect.height}px`
 
-  const path1 = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-  path1.setAttribute('d', 'M 10 10 L 210 10 L 210 210 L 10 210 Z')
-  path1.setAttribute('stroke', 'red')
-  path1.setAttribute('fill', 'cyan')
-  svg.append(path1)
-
-  const path2 = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-  path2.setAttribute('d', 'M 80 80 L 280 80 L 280 280 L 80 280 Z')
-  path2.setAttribute('stroke', 'red')
-  path2.setAttribute('fill', 'green')
-  svg.append(path2)
+  for (const path of paths) {
+    svg.append(path)
+  }
 
   return svg
 })
