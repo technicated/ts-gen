@@ -5,6 +5,7 @@
   "main": "index.js",
   "scripts": {
     "build": "tsc",
+    "examples": "node examples.mjs",
     "fix": "eslint src/** --fix",
     "test": "run-s build test:*",
     "test:lint": "eslint src/**",
@@ -29,7 +30,8 @@
     "jiti": "^2.7.0",
     "npm-run-all": "^4.1.5",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.62.0"
+    "typescript-eslint": "^8.62.0",
+    "vite": "^8.3.2"
   },
   "ava": {
     "failFast": true,
