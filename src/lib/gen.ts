@@ -344,6 +344,24 @@ export class Gen<Value> {
   }
 
   /**
+   * Combines an array of generators into a generator that produces an array of
+   * their generated values.
+   *
+   * Each generator is run using the same {@link RandomNumberGenerator}, and
+   * the resulting array preserves the order of the input generators.
+   *
+   * @typeParam A - The type of values produced by the generators.
+   *
+   * @param array The generators to combine.
+   *
+   * @returns A generator that produces an array containing the value generated
+   * by each input generator.
+   */
+  static sequence<A>(array: Array<Gen<A>>): Gen<Array<A>> {
+    return Gen.traverse(array, (value) => value)
+  }
+
+  /**
    * Creates a generator that produces a uniformly shuffled copy of an array.
    *
    * Each possible permutation of the input array has equal probability of
@@ -370,6 +388,60 @@ export class Gen<Value> {
 
       return result
     })
+  }
+
+  /**
+   * Creates a function that transforms the values produced by an array of
+   * generators.
+   *
+   * Each generator is run using the same {@link RandomNumberGenerator}, and
+   * the transformation is applied to each generated value. The resulting array
+   * preserves the order of the input generators.
+   *
+   * @typeParam A - The type of values produced by the generators.
+   * @typeParam B - The type of values produced by the transformation.
+   *
+   * @param transform A function that transforms each generated value.
+   *
+   * @returns A function that accepts an array of generators and returns a
+   * generator producing an array of transformed values.
+   */
+  static traverse<A, B>(transform: (value: A) => B): (array: Array<Gen<A>>) => Gen<Array<B>>
+
+  /**
+   * Creates a generator that transforms the values produced by an array of
+   * generators.
+   *
+   * Each generator is run using the same {@link RandomNumberGenerator}, and
+   * the transformation is applied to each generated value. The resulting array
+   * preserves the order of the input generators.
+   *
+   * @typeParam A - The type of values produced by the generators.
+   * @typeParam B - The type of values produced by the transformation.
+   *
+   * @param array The generators whose values should be transformed.
+   * @param transform A function that transforms each generated value.
+   *
+   * @returns A generator producing an array of transformed values.
+   */
+  static traverse<A, B>(array: Array<Gen<A>>, transform: (value: A) => B): Gen<Array<B>>
+
+  static traverse<A, B>(
+    ...args:
+      | [transform: (value: A) => B]
+      | [array: Array<Gen<A>>, transform: (value: A) => B]
+  ) {
+    if (args.length === 1) {
+      const [transform] = args
+
+      return (array: Array<Gen<A>>) => {
+        return new Gen((rng) => array.map((g) => transform(g.runFn(rng))))
+      }
+    } else {
+      const [array, transform] = args
+
+      return new Gen((rng) => array.map((g) => transform(g.runFn(rng))))
+    }
   }
 
   /**
