@@ -21,5 +21,34 @@ points.forEach((p) => context.lineTo(p.x, p.y))
 context.closePath()
 context.stroke()
 
-// Use your library here.
-console.log(Gen)
+// ----------------------------------------------------------------------------------------------------
+
+context.clearRect(0, 0, 600, 600)
+
+const svgGen: Gen<SVGSVGElement> = new Gen(() => {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+
+  svg.setAttribute(
+    'viewBox',
+    // `${canvasRect.minX} ${canvasRect.minY} ${canvasRect.width} ${canvasRect.height}`,
+    '0 0 600 600',
+  )
+
+  svg.style.border = '1px solid red'
+  svg.style.backgroundColor = 'black'
+  svg.style.width = '600px'// `${canvasRect.width}px`
+  svg.style.height = '600px'// `${canvasRect.height}px`
+
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+  path.setAttribute('d', 'M 10 10 L 210 10 L 210 210 L 10 210 Z')
+  path.setAttribute('stroke', 'red')
+  path.setAttribute('fill', 'cyan')
+  svg.append(path)
+
+  return svg
+})
+
+const div = document.querySelector<HTMLCanvasElement>('#dov')!
+
+const svg = svgGen.run()
+div.appendChild(svg)
