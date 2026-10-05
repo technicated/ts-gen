@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { readdirSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
@@ -10,15 +10,32 @@ if (!example) {
   process.exit(1)
 }
 
-const exampleDirectory = resolve(
-  fileURLToPath(new URL('./examples', import.meta.url)),
-  example.padStart(2, '0'),
-)
+const number = Number.parseInt(example, 10)
 
-if (!existsSync(exampleDirectory)) {
-  console.error(`Example not found: ${exampleDirectory}`)
+if (Number.isNaN(number)) {
+  console.error(`Specified value "${example}" is not a number.`)
   process.exit(1)
 }
+
+const prefix = `${String(number).padStart(2, '0')}-`
+
+const examplesDirectory = fileURLToPath(
+  new URL('./examples/', import.meta.url),
+)
+
+const exampleDirectoryName = readdirSync(examplesDirectory)
+  .filter((entry) => entry.startsWith(prefix))
+  .find((entry) => statSync(resolve(examplesDirectory, entry)).isDirectory())
+
+if (!exampleDirectoryName) {
+  console.error(`Example ${number} not found.`)
+  process.exit(1)
+}
+
+const exampleDirectory = resolve(
+  examplesDirectory,
+  exampleDirectoryName,
+)
 
 const server = await createServer({
   root: exampleDirectory,
