@@ -4,38 +4,28 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Unknown Pleasures</title>
+    <link rel="stylesheet" href="style.css">
   </head>
 
   <body>
-    <div style="display: flex">
+    <div class="main-container">
       <div id="container"></div>
 
-      <div style="display: grid; grid-template-columns: 100px auto; margin: 50px; border: 1px solid red">
-        <h1>RNG</h1>
-        <div></div>
+      <div class="options-container">
+        <h1 class="title">Options</h1>
 
-        <div>
-          <input checked id="crypto-rng" name="rng" type="radio" value="crypto"/>
-          <label>crypto</label>
+        <button class="rng-btn" id="crypto-rng-btn">Run crypto</button>
+        <button class="rng-btn" id="math-rng-btn">Run math</button>
+        <button class="rng-btn" id="xoshiro-rng-btn">Run xoshiro</button>
+        
+        <div class="xoshiro-seed">
+          Seed:
+          <input id="xoshiro-seed-inp" type="number" value="0">
         </div>
 
-        <button id="run-crypto" style="height: 20px">Run!</button>
-
-         <div>
-          <input id="math-rng" name="rng" type="radio" value="math"/>
-          <label>math</label>
-        </div>
-
-        <div></div>
-
-         <div>
-          <input id="xoshiro-rng" name="rng" type="radio" value="xoshiro"/>
-          <label>xoshiro</label>
-        </div>
-
-        <div>
-          <label>Seed</label>
-          <input id="xoshiro-seed" type="number" value="0"/>
+        <div class="color-toggle">
+          <input id="color-toggle-check" type="checkbox"/>
+          <label>Use colors (applies to next generation)</label>
         </div>
       </div>
     </div>

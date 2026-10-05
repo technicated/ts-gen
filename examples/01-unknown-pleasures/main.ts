@@ -1,102 +1,40 @@
 import { Gen, RandomNumberGenerator } from '../../src'
-import { crypto, defaultRng, math, xoshiro128 } from '../../src/lib/rngs'
-import { Rect, Path, stride, Feature, Store, makeState, setDependency, clearDependencies, Operation, getDependency } from '../helpers'
+import { defaultRng, math, xoshiro128 } from '../../src/lib/rngs'
+import { Rect, Path, stride } from '../helpers'
 
-type RngSelection = 'crypto' | 'math' | 'xoshiro'
+const colors = [
+  'rgb(120, 242, 176)',
+  'rgb(255, 240, 128)',
+  'rgb(77, 204, 255)',
+  'rgb(150, 77, 255)',
+]
 
-interface State {
-  rng: RngSelection
-  xoshiroSeed: number
-}
+let xoshiroSeed = 0
+let useColors = false
 
-const State = makeState<State>({ rng: 'crypto', xoshiroSeed: 0 })
-
-type Action = { case: 'changeRng', selection: RngSelection }
-  | { case: 'changeXoshiroSeed', value: number }
-  | { case: 'runCrypto' }
-
-declare module '../helpers' {
-  export interface Dependencies {
-    draw: (state: State) => void
-  }
-}
-
-clearDependencies()
-
-setDependency('draw', (state) => {
-  switch (state.rng) {
-    case 'crypto': {
-      draw(defaultRng)
-      break
-    }
-    case 'math': {
-      draw(math)
-      break
-    }
-    case 'xoshiro': {
-      draw(xoshiro128(state.xoshiroSeed))
-      break
-    }
-  }
+document.querySelector<HTMLInputElement>('#crypto-rng-btn')!.addEventListener('click', () => {
+  draw(defaultRng)
 })
 
-class ExmapleFeature extends Feature<State, Action> {
-  override update(store: Store<State, Action>, action: Action): Operation {
-    switch (action.case) {
-      case 'changeRng': {
-        const oldRng = store.state.rng
-        store.updateState((state) => ({ ...state, rng: action.selection }))
-        if (action.selection !== oldRng) {
-          const draw = getDependency('draw').bind(this, store.state)
-          return () => draw()
-        } else {
-          return () => undefined
-        }
-      }
-      case 'changeXoshiroSeed': {
-        const oldSeed = store.state.xoshiroSeed
-        store.updateState((state) => ({ ...state, xoshiroSeed: action.value }))
-        if (store.state.rng === 'xoshiro' && action.value !== oldSeed) {
-          const draw = getDependency('draw').bind(this, store.state)
-          return () => draw()
-        } else {
-          return () => undefined
-        }
-      }
-      case 'runCrypto': {
-        const draw = getDependency('draw').bind(this, store.state)
-        return () => draw()
-      }
-    }
-  }
-}
-
-const store = new Store(State(), new ExmapleFeature())
-
-store.addStateListener((oldState, newState) => {
-  if (newState.rng !== oldState.rng) {
-    switch (newState.rng) {
-      case 'crypto': {
-        draw(defaultRng)
-        break
-      }
-      case 'math': {
-        draw(math)
-        break
-      }
-      case 'xoshiro': {
-        draw(xoshiro128(newState.xoshiroSeed))
-        break
-      }
-    }
-  } else if (newState.xoshiroSeed !== oldState.xoshiroSeed) {
-    if (newState.rng === 'xoshiro') {
-      draw(xoshiro128(newState.xoshiroSeed))
-    }
-  }
+document.querySelector<HTMLInputElement>('#math-rng-btn')!.addEventListener('click', () => {
+  draw(math)
 })
 
-document.querySelector<HTMLInputElement>('#crypto-rng')!.addEventListener('change', () => {
+document.querySelector<HTMLInputElement>('#xoshiro-rng-btn')!.addEventListener('click', () => {
+  draw(xoshiro128(xoshiroSeed))
+})
+
+document.querySelector<HTMLInputElement>('#xoshiro-seed-inp')!.addEventListener('change', function () {
+  const newValue = parseInt(this.value)
+  if (Number.isSafeInteger(newValue)) xoshiroSeed = newValue
+})
+
+document.querySelector<HTMLInputElement>('#color-toggle-check')!.addEventListener('change', function () {
+  useColors = this.checked
+})
+
+/* document.querySelector<HTMLInputElement>('#crypto-rng')!.addEventListener('change', () => {
+  draw()
   store.send({ case: 'changeRng', selection: 'crypto' })
 })
 
@@ -116,7 +54,7 @@ document.querySelector<HTMLInputElement>('#xoshiro-rng')!.addEventListener('chan
 
 document.querySelector<HTMLInputElement>('#xoshiro-seed')!.addEventListener('change', function () {
   store.send({ case: 'changeXoshiroSeed', value: parseInt(this.value) })
-})
+}) */
 
 const canvasRect = new Rect(0, 0, 600, 600)
 const mainArea = canvasRect.insetBy(130, 100)
@@ -229,9 +167,13 @@ const svgGen: Gen<SVGSVGElement> = pathsGen.map((paths) => {
   svg.style.width = `${canvasRect.width}px`
   svg.style.height = `${canvasRect.height}px`
 
-  for (const path of paths) {
+  paths.forEach((path, idx) => {
+    if (useColors) {
+      path.setAttribute('stroke', colors[Math.floor((colors.length * idx) / paths.length)])
+    }
+
     svg.append(path)
-  }
+  })
 
   return svg
 })
@@ -239,12 +181,13 @@ const svgGen: Gen<SVGSVGElement> = pathsGen.map((paths) => {
 const div = document.querySelector<HTMLCanvasElement>('#container')!
 
 function draw(rng: RandomNumberGenerator): void {
+  const svg = svgGen.run(rng)
+
   for (const child of div.children) {
     div.removeChild(child)
   }
 
-  const svg = svgGen.run(rng)
   div.appendChild(svg)
 }
 
-draw(crypto(1024))
+draw(defaultRng)
