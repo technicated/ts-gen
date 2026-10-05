@@ -97,10 +97,18 @@ import js from '@eslint/js'
 import stylistic from '@stylistic/eslint-plugin'
 import { defineConfig } from 'eslint/config'
 import tseslint from 'typescript-eslint'
+import globals from 'globals'
 
 export default defineConfig(
   js.configs.recommended,
   ...tseslint.configs.recommended,
+  {
+    files: ['examples.mjs'],
+    languageOptions: {
+      globals: globals.node,
+    },
+  },
+
   stylistic.configs.customize({
     indent: 2,
     semi: false,
