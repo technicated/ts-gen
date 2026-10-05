@@ -1,6 +1,6 @@
 import { Gen, RandomNumberGenerator } from '../../src'
 import { crypto, defaultRng, math, xoshiro128 } from '../../src/lib/rngs'
-import { Rect, Path, stride, Feature, Store, makeState } from '../helpers'
+import { Rect, Path, stride, Feature, Store, makeState, setDependency, clearDependencies, Operation, getDependency } from '../helpers'
 
 type RngSelection = 'crypto' | 'math' | 'xoshiro'
 
@@ -13,15 +13,59 @@ const State = makeState<State>({ rng: 'crypto', xoshiroSeed: 0 })
 
 type Action = { case: 'changeRng', selection: RngSelection }
   | { case: 'changeXoshiroSeed', value: number }
+  | { case: 'runCrypto' }
+
+declare module '../helpers' {
+  export interface Dependencies {
+    draw: (state: State) => void
+  }
+}
+
+clearDependencies()
+
+setDependency('draw', (state) => {
+  switch (state.rng) {
+    case 'crypto': {
+      draw(defaultRng)
+      break
+    }
+    case 'math': {
+      draw(math)
+      break
+    }
+    case 'xoshiro': {
+      draw(xoshiro128(state.xoshiroSeed))
+      break
+    }
+  }
+})
 
 class ExmapleFeature extends Feature<State, Action> {
-  override update(state: State, action: Action): State {
+  override update(store: Store<State, Action>, action: Action): Operation {
     switch (action.case) {
       case 'changeRng': {
-        return { ...state, rng: action.selection }
+        const oldRng = store.state.rng
+        store.updateState((state) => ({ ...state, rng: action.selection }))
+        if (action.selection !== oldRng) {
+          const draw = getDependency('draw').bind(this, store.state)
+          return () => draw()
+        } else {
+          return () => undefined
+        }
       }
       case 'changeXoshiroSeed': {
-        return { ...state, xoshiroSeed: action.value }
+        const oldSeed = store.state.xoshiroSeed
+        store.updateState((state) => ({ ...state, xoshiroSeed: action.value }))
+        if (store.state.rng === 'xoshiro' && action.value !== oldSeed) {
+          const draw = getDependency('draw').bind(this, store.state)
+          return () => draw()
+        } else {
+          return () => undefined
+        }
+      }
+      case 'runCrypto': {
+        const draw = getDependency('draw').bind(this, store.state)
+        return () => draw()
       }
     }
   }

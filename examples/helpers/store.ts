@@ -1,11 +1,30 @@
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+export interface Dependencies {}
+
+let dependencyRegistry: Partial<Dependencies> = {}
+
+export function clearDependencies(): void {
+  dependencyRegistry = {}
+}
+
+export function getDependency<K extends keyof Dependencies>(name: K): Dependencies[K] {
+  return dependencyRegistry[name]!
+}
+
+export function setDependency<K extends keyof Dependencies>(name: K, value: Dependencies[K]): void {
+  dependencyRegistry[name] = value
+}
+
 export function makeState<State extends object>(defaultValue: State) {
   return (state: Partial<State> = {}): State => {
     return { ...defaultValue, ...state }
   }
 }
 
+export type Operation = () => void
+
 export abstract class Feature<State, Action> {
-  abstract update(state: State, action: Action): State
+  abstract update(store: Store<State, Action>, action: Action): Operation
 }
 
 type StateListener<State> = (oldState: State, newState: State) => void
@@ -27,15 +46,16 @@ export class Store<State, Action> {
   }
 
   send(action: Action): void {
-    this.setState(this.feature.update(this.state, action))
+    const work = this.feature.update(this, action)
+    work()
   }
 
-  private setState(state: State): void {
+  updateState(updater: (state: State) => State): void {
     const oldState = this.state
-    this.#state = state
+    this.#state = updater(oldState)
 
     for (const listener of this.#listeners) {
-      listener(oldState, state)
+      listener(oldState, this.#state)
     }
   }
 }
