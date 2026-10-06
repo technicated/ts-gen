@@ -1,0 +1,32 @@
+.main-container {
+  display: flex;
+  gap: 20px;
+  height: 400px;
+  margin: 20px;
+}
+
+.textarea-container {
+  display: flex;
+  flex-direction: column;
+  width: 45%;
+}
+
+.options-container {
+  display: flex;
+  flex-direction: column;
+  width: 10%;
+}
+
+.options-container > :first-child {
+  margin-bottom: 8px;
+}
+
+.options-container > :last-child {
+  margin-top: 20px;
+}
+
+.textarea {
+  font-size: 20px;
+  height: 100%;
+  margin-top: 8px;
+}

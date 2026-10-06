@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zalgo Text</title>
+    <link rel="stylesheet" href="style.css">
+  </head>
+
+  <body>
+    <h1>Zalgo Text</h1>
+
+    <div class="main-container">
+      <div class="textarea-container">
+        Write some text!
+        <textarea class="textarea" id="input"></textarea>
+      </div>
+
+      <div class="options-container">
+        <span>Zalgo intensity:</span>
+
+        <span>
+          <input checked class="zalgo-radio" id="zalgo-tame" name="zalgo-intensity" type="radio" value="tame"/>
+          <label>Tame</label>
+        </span>
+
+        <span>
+          <input class="zalgo-radio" id="zalgo-low" name="zalgo-intensity" type="radio" value="low"/>
+          <label>Low</label>
+        </span>
+
+        <span>
+          <input class="zalgo-radio" id="zalgo-medium" name="zalgo-intensity" type="radio" value="medium"/>
+          <label>Medium</label>
+        </span>
+
+        <span>
+          <input class="zalgo-radio" id="zalgo-high" name="zalgo-intensity" type="radio" value="high"/>
+          <label>High</label>
+        </span>
+
+        <button id="re-run-btn">Re-run!</button>
+      </div>
+
+      <div class="textarea-container">
+        Zalgo version:
+        <textarea class="textarea" id="output" readonly></textarea>
+      </div>
+    </div>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
