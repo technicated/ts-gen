@@ -12,6 +12,20 @@ enum SplitDirection { horizontal, vertical }
 type Region = { case: 'leaf', rect: Rect, color: Color }
   | { case: 'split', rect: Rect, child1: Region, child2: Region }
 
+function visitLeafs(region: Region, operation: (rect: Rect, color: Color) => void): void {
+  switch (region.case) {
+    case 'split': {
+      visitLeafs(region.child1, operation)
+      visitLeafs(region.child2, operation)
+      break
+    }
+    case 'leaf': {
+      operation(region.rect, region.color)
+      break
+    }
+  }
+}
+
 function splitRect(rect: Rect, direction: SplitDirection, percentage: number): [Rect, Rect] {
   switch (direction) {
     case SplitDirection.horizontal: {
@@ -31,7 +45,10 @@ function splitRect(rect: Rect, direction: SplitDirection, percentage: number): [
   }
 }
 
-const colorGen: Gen<Color> = Gen.elementOf(colors).compactMap((c) => c || 'white')
+const colorGen: Gen<Color> = Gen.frequency(
+  [1, Gen.always('white')],
+  [1, Gen.elementOf(colors).compactMap((c) => c)],
+)
 
 function leafRegionGen(rect: Rect): Gen<Region> {
   return colorGen.map((color): Region => ({ case: 'leaf', rect, color }))
@@ -52,6 +69,8 @@ function splitRegionGen(rect: Rect): Gen<Region> {
     Gen.safeInteger({ min: 20, max: 80 }),
   ).map(([splitDirection, percentage]) => {
     return splitRect(rect, splitDirection, percentage)
+  }).filter(([rect1, rect2]) => {
+    return rect1.width > 20 && rect1.height > 20 && rect2.width > 20 && rect2.height > 20
   }).flatMap(([rect1, rect2]) => {
     return Gen.zip(regionGen(rect1), regionGen(rect2))
       .map(([child1, child2]): Region => ({ case: 'split', rect, child1, child2 }))
@@ -59,9 +78,14 @@ function splitRegionGen(rect: Rect): Gen<Region> {
 }
 
 function regionGen(rect: Rect): Gen<Region> {
-  if (rect.area < 100) {
+  if (rect.area < 3000) {
     // small rectangle, force stop
     return leafRegionGen(rect)
+  }
+
+  if (rect.area > 50000) {
+    // big rectangle, force split
+    return splitRegionGen(rect)
   }
 
   return Gen.bool.flatMap((shouldSplit) => {
@@ -73,10 +97,11 @@ function regionGen(rect: Rect): Gen<Region> {
   })
 }
 
-// ------------------------------------------------------------------------------------------------------------
-
-const svgGen: Gen<SVGSVGElement> = regionGen(canvasRect).map((mainRegion) => {
-  debugger
+const svgGen: Gen<SVGSVGElement> = regionGen(canvasRect).filter((mainRegion) => {
+  let counter = 0
+  visitLeafs(mainRegion, () => counter += 1)
+  return 10 < counter && counter < 30
+}).map((mainRegion) => {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
 
   svg.setAttribute(
@@ -89,7 +114,23 @@ const svgGen: Gen<SVGSVGElement> = regionGen(canvasRect).map((mainRegion) => {
   svg.style.width = `${canvasRect.width}px`
   svg.style.height = `${canvasRect.height}px`
 
+  visitLeafs(mainRegion, (rect, color) => {
+    const insetRect = rect.insetBy(8, 8)
+    const svgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
+    svgRect.setAttribute('x', `${insetRect.x}`)
+    svgRect.setAttribute('y', `${insetRect.y}`)
+    svgRect.setAttribute('width', `${insetRect.width}`)
+    svgRect.setAttribute('height', `${insetRect.height}`)
+    svgRect.style.fill = color
+    svg.append(svgRect)
+    console.log(rect, color)
+  })
+
   return svg
+})
+
+document.querySelector<HTMLButtonElement>('#crypto-rng-btn')!.addEventListener('click', () => {
+  draw(defaultRng)
 })
 
 const div = document.querySelector<HTMLCanvasElement>('#container')!
