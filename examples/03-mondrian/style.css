@@ -1,0 +1,24 @@
+.main-container {
+  display: flex;
+  gap: 20px;
+}
+
+.options-container {
+  align-content: start;
+  border: 1px solid red;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 100px auto;
+  padding: 0 8px;
+}
+
+.options-container .rng-btn {
+  grid-column: 1;
+  height: 25px;
+}
+
+.options-container .xoshiro-seed {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}

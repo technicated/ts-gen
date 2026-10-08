@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mondrian</title>
+    <link rel="stylesheet" href="style.css">
+  </head>
+
+  <body>
+    <h1>Mondrian</h1>
+
+    <div class="main-container">
+      <div id="container"></div>
+
+      <div class="options-container">
+        <h2>Options</h2>
+
+        <button class="rng-btn" id="crypto-rng-btn">Run crypto</button>
+        <button class="rng-btn" id="math-rng-btn">Run math</button>
+        <button class="rng-btn" id="xoshiro-rng-btn">Run xoshiro</button>
+        
+        <div class="xoshiro-seed">
+          Seed:
+          <input id="xoshiro-seed-inp" type="number" value="0">
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
