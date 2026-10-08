@@ -6,6 +6,10 @@ export class Rect {
     public readonly height: number,
   ) {}
 
+  get area(): number {
+    return this.width * this.height
+  }
+
   get minX(): number {
     return this.x
   }
