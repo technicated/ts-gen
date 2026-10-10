@@ -1,11 +1,13 @@
 import { Gen, RandomNumberGenerator } from '../../src'
-import { defaultRng } from '../../src/lib/rngs'
+import { defaultRng, math, xoshiro128 } from '../../src/lib/rngs'
 import { Rect } from '../helpers'
 
 const canvasRect = new Rect(0, 0, 600, 600)
 
-const colors = ['black', 'blue', 'red', 'white', 'yellow'] as const
-type Color = (typeof colors)[number]
+const minDimension = 40
+const minAreaPerLeaf = 5_000
+
+type Color = 'blue' | 'red' | 'white' | 'yellow'
 
 enum SplitDirection { horizontal, vertical }
 
@@ -24,6 +26,16 @@ function visitLeafs(region: Region, operation: (rect: Rect, color: Color) => voi
       break
     }
   }
+}
+
+type SplitPlan = {
+  direction: SplitDirection
+  percentage: number
+  child1Rect: Rect
+  child2Rect: Rect
+  child1Leaves: number
+  child2Leaves: number
+  weight: number
 }
 
 function splitRect(rect: Rect, direction: SplitDirection, percentage: number): [Rect, Rect] {
@@ -45,104 +57,257 @@ function splitRect(rect: Rect, direction: SplitDirection, percentage: number): [
   }
 }
 
-const colorGen: Gen<Color> = Gen.frequency(
-  [1, Gen.always('white')],
-  [1, Gen.elementOf(colors).compactMap((c) => c)],
-)
+function splitPlans(rect: Rect, leaves: number): SplitPlan[] {
+  const plans: SplitPlan[] = []
 
-function leafRegionGen(rect: Rect): Gen<Region> {
-  return colorGen.map((color): Region => ({ case: 'leaf', rect, color }))
-}
+  for (const direction of [SplitDirection.horizontal, SplitDirection.vertical]) {
+    for (const percentage of [30, 40, 50, 60, 70]) {
+      const [child1Rect, child2Rect] = splitRect(rect, direction, percentage)
 
-function splitRegionGen(rect: Rect): Gen<Region> {
-  const splitDirectionGen: Gen<SplitDirection> = (() => {
-    if (rect.width / rect.height > 5) return Gen.always(SplitDirection.vertical)
-    if (rect.height / rect.width > 5) return Gen.always(SplitDirection.horizontal)
+      if (
+        child1Rect.width < minDimension
+        || child1Rect.height < minDimension
+        || child2Rect.width < minDimension
+        || child2Rect.height < minDimension
+      ) {
+        continue
+      }
 
-    return Gen.bool.map((isHorizontal) =>
-      isHorizontal ? SplitDirection.horizontal : SplitDirection.vertical,
-    )
-  })()
+      for (let child1Leaves = 1; child1Leaves < leaves; child1Leaves += 1) {
+        const child2Leaves = leaves - child1Leaves
 
-  return Gen.zip(
-    splitDirectionGen,
-    Gen.safeInteger({ min: 20, max: 80 }),
-  ).map(([splitDirection, percentage]) => {
-    return splitRect(rect, splitDirection, percentage)
-  }).filter(([rect1, rect2]) => {
-    return rect1.width > 20 && rect1.height > 20 && rect2.width > 20 && rect2.height > 20
-  }).flatMap(([rect1, rect2]) => {
-    return Gen.zip(regionGen(rect1), regionGen(rect2))
-      .map(([child1, child2]): Region => ({ case: 'split', rect, child1, child2 }))
-  })
-}
+        if (
+          child1Rect.area < child1Leaves * minAreaPerLeaf
+          || child2Rect.area < child2Leaves * minAreaPerLeaf
+        ) {
+          continue
+        }
 
-function regionGen(rect: Rect): Gen<Region> {
-  if (rect.area < 3000) {
-    // small rectangle, force stop
-    return leafRegionGen(rect)
-  }
+        const child1AreaShare = child1Rect.area / rect.area
+        const leafShare = child1Leaves / leaves
 
-  if (rect.area > 50000) {
-    // big rectangle, force split
-    return splitRegionGen(rect)
-  }
+        // Prefer distributing leaves roughly in proportion to area,
+        // while allowing some asymmetry.
+        const allocationWeight = Math.max(
+          1,
+          Math.round(10 / (1 + 4 * Math.abs(child1AreaShare - leafShare))),
+        )
 
-  return Gen.bool.flatMap((shouldSplit) => {
-    if (shouldSplit) {
-      return splitRegionGen(rect)
-    } else {
-      return leafRegionGen(rect)
+        // Prefer vertical splits in wide regions and horizontal
+        // splits in tall regions, without making them deterministic.
+        const aspectRatio = rect.width / rect.height
+        const directionWeight = (direction === SplitDirection.vertical)
+          ? Math.max(1, Math.round(3 * aspectRatio))
+          : Math.max(1, Math.round(3 / aspectRatio))
+
+        // Slightly prefer asymmetric divisions.
+        const positionWeight = percentage === 50 ? 1 : 2
+
+        plans.push({
+          direction,
+          percentage,
+          child1Rect,
+          child2Rect,
+          child1Leaves,
+          child2Leaves,
+          weight: allocationWeight * directionWeight * positionWeight,
+        })
+      }
     }
-  })
+  }
+
+  return plans
 }
 
-const svgGen: Gen<SVGSVGElement> = regionGen(canvasRect).filter((mainRegion) => {
-  let counter = 0
-  visitLeafs(mainRegion, () => counter += 1)
-  return 10 < counter && counter < 30
-}).map((mainRegion) => {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+function splitPlanGen(rect: Rect, leaves: number): Gen<SplitPlan> {
+  const plans = splitPlans(rect, leaves)
 
-  svg.setAttribute(
-    'viewBox',
-    `${canvasRect.minX} ${canvasRect.minY} ${canvasRect.width} ${canvasRect.height}`,
+  if (plans.length === 0) {
+    throw new Error(`Cannot split ${rect.width}×${rect.height} into ${leaves} leaves`)
+  }
+
+  return Gen.frequency(
+    ...plans.map((plan) => [plan.weight, Gen.always(plan)] as const),
+  )
+}
+
+// ----------
+
+function geometryGen(rect: Rect, leaves: number): Gen<Region> {
+  if (leaves === 1) {
+    return Gen.always<Region>({ case: 'leaf', rect, color: 'white' })
+  }
+
+  return splitPlanGen(rect, leaves).flatMap((plan) =>
+    Gen.zip(
+      geometryGen(plan.child1Rect, plan.child1Leaves),
+      geometryGen(plan.child2Rect, plan.child2Leaves),
+    ).map(([child1, child2]): Region => ({ case: 'split', rect, child1, child2 })),
+  )
+}
+
+// ----------
+
+function leafRects(region: Region): Rect[] {
+  switch (region.case) {
+    case 'leaf': {
+      return [region.rect]
+    }
+
+    case 'split':{
+      return [
+        ...leafRects(region.child1),
+        ...leafRects(region.child2),
+      ]
+    }
+  }
+}
+
+function weightedLeafIndexGen(rects: Rect[], available: number[]): Gen<number> {
+  const maxArea = Math.max(...available.map((i) => rects[i]!.area))
+
+  return Gen.frequency(
+    ...available.map((index): [number, Gen<number>] => [
+      Math.max(1, Math.round(10 * rects[index]!.area / maxArea)),
+      Gen.always(index),
+    ]),
+  )
+}
+
+function colorAssignmentsGen(rects: Rect[]): Gen<Map<number, Color>> {
+  const maxColored = Math.max(1, Math.floor(rects.length * 0.35))
+
+  const colorGen: Gen<Color> = Gen.frequency(
+    [1, Gen.always<Color>('red')],
+    [1, Gen.always<Color>('blue')],
+    [1, Gen.always<Color>('yellow')],
   )
 
-  svg.style.border = '1px solid red'
-  svg.style.backgroundColor = 'black'
-  svg.style.width = `${canvasRect.width}px`
-  svg.style.height = `${canvasRect.height}px`
+  function choose(
+    count: number,
+    available: number[],
+    assignments: Map<number, Color>,
+  ): Gen<Map<number, Color>> {
+    if (count === 0) {
+      return Gen.always(assignments)
+    }
 
-  visitLeafs(mainRegion, (rect, color) => {
-    const insetRect = rect.insetBy(8, 8)
-    const svgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
-    svgRect.setAttribute('x', `${insetRect.x}`)
-    svgRect.setAttribute('y', `${insetRect.y}`)
-    svgRect.setAttribute('width', `${insetRect.width}`)
-    svgRect.setAttribute('height', `${insetRect.height}`)
-    svgRect.style.fill = color
-    svg.append(svgRect)
-    console.log(rect, color)
+    return weightedLeafIndexGen(rects, available).flatMap((index) =>
+      colorGen.flatMap((color) => {
+        const remaining = available.filter((i) => i !== index)
+        const next = new Map(assignments)
+        next.set(index, color)
+
+        return choose(count - 1, remaining, next)
+      }),
+    )
+  }
+
+  return Gen.safeInteger({ min: 1, max: maxColored }).flatMap((count) =>
+    choose(count, rects.map((_, index) => index), new Map()),
+  )
+}
+
+function applyColors(region: Region, assignments: Map<number, Color>): Region {
+  let index = 0
+
+  function visit(node: Region): Region {
+    switch (node.case) {
+      case 'leaf': {
+        const color = assignments.get(index++) ?? 'white'
+        return { ...node, color }
+      }
+
+      case 'split':
+        return {
+          ...node,
+          child1: visit(node.child1),
+          child2: visit(node.child2),
+        }
+    }
+  }
+
+  return visit(region)
+}
+
+// ----------
+
+function regionGen(rect: Rect, leaves: number): Gen<Region> {
+  return geometryGen(rect, leaves).flatMap((region) => {
+    const rects = leafRects(region)
+
+    return colorAssignmentsGen(rects).map((assignments) =>
+      applyColors(region, assignments),
+    )
+  })
+}
+
+// ----------
+
+const svgGen: Gen<SVGSVGElement> = Gen.safeInteger({ min: 12, max: 22 })
+  .flatMap((leaves) => regionGen(canvasRect, leaves))
+  .retry()
+  .map((mainRegion) => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+
+    svg.setAttribute(
+      'viewBox',
+      `${canvasRect.minX} ${canvasRect.minY} ${canvasRect.width} ${canvasRect.height}`,
+    )
+
+    svg.style.border = '1px solid red'
+    svg.style.backgroundColor = 'black'
+    svg.style.width = `${canvasRect.width}px`
+    svg.style.height = `${canvasRect.height}px`
+
+    visitLeafs(mainRegion, (rect, color) => {
+      const insetRect = rect.insetBy(8, 8)
+      const svgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
+      svgRect.setAttribute('x', `${insetRect.x}`)
+      svgRect.setAttribute('y', `${insetRect.y}`)
+      svgRect.setAttribute('width', `${insetRect.width}`)
+      svgRect.setAttribute('height', `${insetRect.height}`)
+      svgRect.style.fill = color
+      svg.append(svgRect)
+      console.log(rect, color)
+    })
+
+    return svg
   })
 
-  return svg
-})
+let xoshiroSeed = 0
 
 document.querySelector<HTMLButtonElement>('#crypto-rng-btn')!.addEventListener('click', () => {
   draw(defaultRng)
 })
 
+document.querySelector<HTMLInputElement>('#math-rng-btn')!.addEventListener('click', () => {
+  draw(math)
+})
+
+document.querySelector<HTMLInputElement>('#xoshiro-rng-btn')!.addEventListener('click', () => {
+  draw(xoshiro128(xoshiroSeed))
+})
+
+document.querySelector<HTMLInputElement>('#xoshiro-seed-inp')!.addEventListener('change', function () {
+  const newValue = parseInt(this.value)
+  if (Number.isSafeInteger(newValue)) xoshiroSeed = newValue
+})
+
 const div = document.querySelector<HTMLCanvasElement>('#container')!
 
 function draw(rng: RandomNumberGenerator): void {
-  const svg = svgGen.run(rng)
+  try {
+    const svg = svgGen.run(rng)
 
-  for (const child of div.children) {
-    div.removeChild(child)
+    for (const child of div.children) {
+      div.removeChild(child)
+    }
+
+    div.appendChild(svg)
+  } catch (err) {
+    alert('Cannot generate: ' + err)
   }
-
-  div.appendChild(svg)
 }
 
 draw(defaultRng)
