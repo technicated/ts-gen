@@ -246,6 +246,7 @@ function regionGen(rect: Rect, leaves: number): Gen<Region> {
 
 const svgGen: Gen<SVGSVGElement> = Gen.safeInteger({ min: 12, max: 22 })
   .flatMap((leaves) => regionGen(canvasRect, leaves))
+  .retry()
   .map((mainRegion) => {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
 

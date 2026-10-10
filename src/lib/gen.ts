@@ -776,6 +776,48 @@ export class Gen<Value> {
   }
 
   /**
+   * Creates a generator that retries generation when an attempt throws.
+   *
+   * The original generator is run repeatedly until an attempt succeeds or
+   * `maxAttempts` is reached. Each invocation of the resulting generator
+   * starts with a fresh attempt budget.
+   *
+   * If `maxAttempts` is `POSITIVE_INFINITY` and every attempt fails,
+   * generation never completes. The same random number generator is used for
+   * every attempt.
+   *
+   * @param maxAttempts The maximum number of attempts, including the initial
+   * attempt. Defaults to `POSITIVE_INFINITY`, allowing retries until an
+   * attempt succeeds.
+   *
+   * @returns A generator that retries failed attempts.
+   */
+  retry(maxAttempts: number = Number.POSITIVE_INFINITY): Gen<Value> {
+    if (
+      (maxAttempts <= 0)
+      || (!Number.isSafeInteger(maxAttempts) && (maxAttempts !== Number.POSITIVE_INFINITY))
+    ) {
+      throw new Error('maxAttempts must be a positive safe integer or Infinity.')
+    }
+
+    return new Gen((rng) => {
+      let attempts = 0
+
+      while (true) {
+        attempts += 1
+
+        try {
+          return this.runFn(rng)
+        } catch (err) {
+          if (attempts === maxAttempts) {
+            throw err
+          }
+        }
+      }
+    })
+  }
+
+  /**
    * Creates a generator that produces a `Set` from randomly generated values.
    *
    * The generator produces exactly the specified number of values, but
