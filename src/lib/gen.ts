@@ -205,7 +205,11 @@ export class Gen<Value> {
    * @returns A generator that selects and runs one of the supplied generators
    * according to their relative weights.
    */
-  static frequency<Value>(...distribution: [[number, Gen<Value>], ...Array<[number, Gen<Value>]>]): Gen<Value> {
+  static frequency<Value>(...distribution: Array<readonly [number, Gen<Value>]>): Gen<Value> {
+    if (distribution.length === 0) {
+      throw new Error('Invalid distribution, at least one entry is required.')
+    }
+
     let total = 0
 
     for (const [weight] of distribution) {

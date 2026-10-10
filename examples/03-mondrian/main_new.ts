@@ -1,12 +1,15 @@
 import { Gen, RandomNumberGenerator } from '../../src'
-import { defaultRng } from '../../src/lib/rngs'
+import { defaultRng, math, xoshiro128 } from '../../src/lib/rngs'
 import { Rect } from '../helpers'
 
 const canvasRect = new Rect(0, 0, 600, 600)
 
-enum SplitDirection { horizontal, vertical }
+const minDimension = 40
+const minAreaPerLeaf = 5_000
 
 type Color = 'blue' | 'red' | 'white' | 'yellow'
+
+enum SplitDirection { horizontal, vertical }
 
 type Region = { case: 'leaf', rect: Rect, color: Color }
   | { case: 'split', rect: Rect, child1: Region, child2: Region }
@@ -23,6 +26,16 @@ function visitLeafs(region: Region, operation: (rect: Rect, color: Color) => voi
       break
     }
   }
+}
+
+type SplitPlan = {
+  direction: SplitDirection
+  percentage: number
+  child1Rect: Rect
+  child2Rect: Rect
+  child1Leaves: number
+  child2Leaves: number
+  weight: number
 }
 
 function splitRect(rect: Rect, direction: SplitDirection, percentage: number): [Rect, Rect] {
@@ -44,28 +57,13 @@ function splitRect(rect: Rect, direction: SplitDirection, percentage: number): [
   }
 }
 
-const minDimension = 40
-const minAreaPerLeaf = 9_000
-
-const splitPercentages = [30, 40, 50, 60, 70] as const
-
-type SplitPlan = {
-  direction: SplitDirection
-  percentage: number
-  child1Leaves: number
-  child2Leaves: number
-  child1Rect: Rect
-  child2Rect: Rect
-}
-
 function splitPlans(rect: Rect, leaves: number): SplitPlan[] {
   const plans: SplitPlan[] = []
 
   for (const direction of [SplitDirection.horizontal, SplitDirection.vertical]) {
-    for (const percentage of splitPercentages) {
+    for (const percentage of [30, 40, 50, 60, 70]) {
       const [child1Rect, child2Rect] = splitRect(rect, direction, percentage)
 
-      // Both children must have enough room for their leaves.
       if (
         child1Rect.width < minDimension
         || child1Rect.height < minDimension
@@ -75,7 +73,7 @@ function splitPlans(rect: Rect, leaves: number): SplitPlan[] {
         continue
       }
 
-      for (let child1Leaves = 1; child1Leaves < leaves; child1Leaves++) {
+      for (let child1Leaves = 1; child1Leaves < leaves; child1Leaves += 1) {
         const child2Leaves = leaves - child1Leaves
 
         if (
@@ -85,7 +83,35 @@ function splitPlans(rect: Rect, leaves: number): SplitPlan[] {
           continue
         }
 
-        plans.push({ direction, percentage, child1Leaves, child2Leaves, child1Rect, child2Rect })
+        const child1AreaShare = child1Rect.area / rect.area
+        const leafShare = child1Leaves / leaves
+
+        // Prefer distributing leaves roughly in proportion to area,
+        // while allowing some asymmetry.
+        const allocationWeight = Math.max(
+          1,
+          Math.round(10 / (1 + 4 * Math.abs(child1AreaShare - leafShare))),
+        )
+
+        // Prefer vertical splits in wide regions and horizontal
+        // splits in tall regions, without making them deterministic.
+        const aspectRatio = rect.width / rect.height
+        const directionWeight = (direction === SplitDirection.vertical)
+          ? Math.max(1, Math.round(3 * aspectRatio))
+          : Math.max(1, Math.round(3 / aspectRatio))
+
+        // Slightly prefer asymmetric divisions.
+        const positionWeight = percentage === 50 ? 1 : 2
+
+        plans.push({
+          direction,
+          percentage,
+          child1Rect,
+          child2Rect,
+          child1Leaves,
+          child2Leaves,
+          weight: allocationWeight * directionWeight * positionWeight,
+        })
       }
     }
   }
@@ -93,123 +119,195 @@ function splitPlans(rect: Rect, leaves: number): SplitPlan[] {
   return plans
 }
 
-function leafRegionGen(rect: Rect): Gen<Region> {
-  return Gen.always({ case: 'leaf', rect, color: 'white' })
-}
+function splitPlanGen(rect: Rect, leaves: number): Gen<SplitPlan> {
+  const plans = splitPlans(rect, leaves)
 
-function colorBudgetGen(leafCount: number): Gen<Map<number, Color>> {
-  const colors: Color[] = ['red', 'blue', 'yellow']
-
-  if (colors.length > leafCount) {
-    throw new Error('Color budget exceeds leaf count')
+  if (plans.length === 0) {
+    throw new Error(`Cannot split ${rect.width}×${rect.height} into ${leaves} leaves`)
   }
 
-  function go(availableIndices: number[], remainingColors: Color[]): Gen<Map<number, Color>> {
-    if (remainingColors.length === 0) {
-      return Gen.always(new Map<number, Color>())
+  return Gen.frequency(
+    ...plans.map((plan) => [plan.weight, Gen.always(plan)] as const),
+  )
+}
+
+// ----------
+
+function geometryGen(rect: Rect, leaves: number): Gen<Region> {
+  if (leaves === 1) {
+    return Gen.always<Region>({ case: 'leaf', rect, color: 'white' })
+  }
+
+  return splitPlanGen(rect, leaves).flatMap((plan) =>
+    Gen.zip(
+      geometryGen(plan.child1Rect, plan.child1Leaves),
+      geometryGen(plan.child2Rect, plan.child2Leaves),
+    ).map(([child1, child2]): Region => ({ case: 'split', rect, child1, child2 })),
+  )
+}
+
+// ----------
+
+function leafRects(region: Region): Rect[] {
+  switch (region.case) {
+    case 'leaf': {
+      return [region.rect]
     }
 
-    return Gen.safeInteger({ min: 0, max: availableIndices.length - 1 }).flatMap((index) => {
-      const leafIndex = availableIndices[index]!
-      const color = remainingColors[0]!
-
-      const nextIndices = availableIndices.filter((_, i) => i !== index)
-
-      return go(nextIndices, remainingColors.slice(1)).map((assignments) => {
-        const result = new Map(assignments)
-        result.set(leafIndex, color)
-        return result
-      })
-    })
+    case 'split':{
+      return [
+        ...leafRects(region.child1),
+        ...leafRects(region.child2),
+      ]
+    }
   }
-
-  return go(Array.from({ length: leafCount }, (_, i) => i), colors)
 }
 
-function colorRegion(region: Region, assignments: Map<number, Color>): Region {
-  let leafIndex = 0
+function weightedLeafIndexGen(rects: Rect[], available: number[]): Gen<number> {
+  const maxArea = Math.max(...available.map((i) => rects[i]!.area))
 
-  function visit(region: Region): Region {
-    switch (region.case) {
+  return Gen.frequency(
+    ...available.map((index): [number, Gen<number>] => [
+      Math.max(1, Math.round(10 * rects[index]!.area / maxArea)),
+      Gen.always(index),
+    ]),
+  )
+}
+
+function colorAssignmentsGen(rects: Rect[]): Gen<Map<number, Color>> {
+  const maxColored = Math.max(1, Math.floor(rects.length * 0.35))
+
+  const colorGen: Gen<Color> = Gen.frequency(
+    [1, Gen.always<Color>('red')],
+    [1, Gen.always<Color>('blue')],
+    [1, Gen.always<Color>('yellow')],
+  )
+
+  function choose(
+    count: number,
+    available: number[],
+    assignments: Map<number, Color>,
+  ): Gen<Map<number, Color>> {
+    if (count === 0) {
+      return Gen.always(assignments)
+    }
+
+    return weightedLeafIndexGen(rects, available).flatMap((index) =>
+      colorGen.flatMap((color) => {
+        const remaining = available.filter((i) => i !== index)
+        const next = new Map(assignments)
+        next.set(index, color)
+
+        return choose(count - 1, remaining, next)
+      }),
+    )
+  }
+
+  return Gen.safeInteger({ min: 1, max: maxColored }).flatMap((count) =>
+    choose(count, rects.map((_, index) => index), new Map()),
+  )
+}
+
+function applyColors(region: Region, assignments: Map<number, Color>): Region {
+  let index = 0
+
+  function visit(node: Region): Region {
+    switch (node.case) {
       case 'leaf': {
-        const color = assignments.get(leafIndex++) ?? 'white'
-        return { ...region, color }
+        const color = assignments.get(index++) ?? 'white'
+        return { ...node, color }
       }
 
-      case 'split': {
-        return { ...region, child1: visit(region.child1), child2: visit(region.child2) }
-      }
+      case 'split':
+        return {
+          ...node,
+          child1: visit(node.child1),
+          child2: visit(node.child2),
+        }
     }
   }
 
   return visit(region)
 }
 
+// ----------
+
 function regionGen(rect: Rect, leaves: number): Gen<Region> {
-  if (leaves === 1) {
-    return leafRegionGen(rect)
-  }
+  return geometryGen(rect, leaves).flatMap((region) => {
+    const rects = leafRects(region)
 
-  const plans = splitPlans(rect, leaves)
-
-  if (plans.length === 0) {
-    throw new Error(`Cannot split ${rect.width}x${rect.height} into ${leaves} leaves`)
-  }
-
-  return Gen.safeInteger({ min: 0, max: plans.length - 1 }).flatMap((index) => {
-    const plan = plans[index]!
-
-    return Gen.zip(
-      regionGen(plan.child1Rect, plan.child1Leaves),
-      regionGen(plan.child2Rect, plan.child2Leaves),
-    ).map(([child1, child2]): Region => ({ case: 'split', rect, child1, child2 }))
+    return colorAssignmentsGen(rects).map((assignments) =>
+      applyColors(region, assignments),
+    )
   })
 }
 
-const svgGen: Gen<SVGSVGElement> = regionGen(canvasRect, 16).flatMap((mainRegion) => {
-  return colorBudgetGen(16).map((assignments) => colorRegion(mainRegion, assignments))
-}).map((mainRegion) => {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+// ----------
 
-  svg.setAttribute(
-    'viewBox',
-    `${canvasRect.minX} ${canvasRect.minY} ${canvasRect.width} ${canvasRect.height}`,
-  )
+const svgGen: Gen<SVGSVGElement> = Gen.safeInteger({ min: 12, max: 22 })
+  .flatMap((leaves) => regionGen(canvasRect, leaves))
+  .map((mainRegion) => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
 
-  svg.style.border = '1px solid red'
-  svg.style.backgroundColor = 'black'
-  svg.style.width = `${canvasRect.width}px`
-  svg.style.height = `${canvasRect.height}px`
+    svg.setAttribute(
+      'viewBox',
+      `${canvasRect.minX} ${canvasRect.minY} ${canvasRect.width} ${canvasRect.height}`,
+    )
 
-  visitLeafs(mainRegion, (rect, color) => {
-    const insetRect = rect.insetBy(8, 8)
-    const svgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
-    svgRect.setAttribute('x', `${insetRect.x}`)
-    svgRect.setAttribute('y', `${insetRect.y}`)
-    svgRect.setAttribute('width', `${insetRect.width}`)
-    svgRect.setAttribute('height', `${insetRect.height}`)
-    svgRect.style.fill = color
-    svg.append(svgRect)
-    console.log(rect, color)
+    svg.style.border = '1px solid red'
+    svg.style.backgroundColor = 'black'
+    svg.style.width = `${canvasRect.width}px`
+    svg.style.height = `${canvasRect.height}px`
+
+    visitLeafs(mainRegion, (rect, color) => {
+      const insetRect = rect.insetBy(8, 8)
+      const svgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect')
+      svgRect.setAttribute('x', `${insetRect.x}`)
+      svgRect.setAttribute('y', `${insetRect.y}`)
+      svgRect.setAttribute('width', `${insetRect.width}`)
+      svgRect.setAttribute('height', `${insetRect.height}`)
+      svgRect.style.fill = color
+      svg.append(svgRect)
+      console.log(rect, color)
+    })
+
+    return svg
   })
 
-  return svg
-})
+let xoshiroSeed = 0
 
 document.querySelector<HTMLButtonElement>('#crypto-rng-btn')!.addEventListener('click', () => {
   draw(defaultRng)
 })
 
+document.querySelector<HTMLInputElement>('#math-rng-btn')!.addEventListener('click', () => {
+  draw(math)
+})
+
+document.querySelector<HTMLInputElement>('#xoshiro-rng-btn')!.addEventListener('click', () => {
+  draw(xoshiro128(xoshiroSeed))
+})
+
+document.querySelector<HTMLInputElement>('#xoshiro-seed-inp')!.addEventListener('change', function () {
+  const newValue = parseInt(this.value)
+  if (Number.isSafeInteger(newValue)) xoshiroSeed = newValue
+  draw(xoshiro128(xoshiroSeed))
+})
+
 const div = document.querySelector<HTMLCanvasElement>('#container')!
 
 function draw(rng: RandomNumberGenerator): void {
-  const svg = svgGen.run(rng)
+  try {
+    const svg = svgGen.run(rng)
 
-  for (const child of div.children) {
-    div.removeChild(child)
+    for (const child of div.children) {
+      div.removeChild(child)
+    }
+
+    div.appendChild(svg)
+  } catch (err) {
+    alert('Cannot generate: ' + err)
   }
-
-  div.appendChild(svg)
 }
 
 draw(defaultRng)
