@@ -27,6 +27,7 @@ document.querySelector<HTMLInputElement>('#xoshiro-rng-btn')!.addEventListener('
 document.querySelector<HTMLInputElement>('#xoshiro-seed-inp')!.addEventListener('change', function () {
   const newValue = parseInt(this.value)
   if (Number.isSafeInteger(newValue)) xoshiroSeed = newValue
+  draw(xoshiro128(xoshiroSeed))
 })
 
 document.querySelector<HTMLInputElement>('#color-toggle-check')!.addEventListener('change', function () {
