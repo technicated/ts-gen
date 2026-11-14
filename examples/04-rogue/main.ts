@@ -2,6 +2,10 @@ import { Gen } from '../../src'
 
 // ----------  TYPES  ----------------------------------------------------------
 
+interface CandidateConnection extends Connection {
+  distance: number
+}
+
 interface Connection {
   from: number
   to: number
@@ -10,6 +14,7 @@ interface Connection {
 interface Dungeon {
   connections: Connection[]
   rooms: Rooms
+  tunnels: Tunnel[]
 }
 
 interface Offset {
@@ -38,8 +43,8 @@ interface Size {
   height: number
 }
 
-interface CandidateConnection extends Connection {
-  distance: number
+interface Tunnel extends Connection {
+  points: Point[]
 }
 
 // ----------  END TYPES  ------------------------------------------------------
@@ -183,9 +188,14 @@ const roomsGen: Gen<Rooms> = Gen.zip(
 })
 
 const dungeonGen = roomsGen.flatMap((rooms): Gen<Dungeon> => {
-  return Gen.always([0, 1, 2, 3, 4, 5, 6, 7, 8]).shuffled().map((order) => ({
+  const connections = Gen.always([0, 1, 2, 3, 4, 5, 6, 7, 8])
+    .shuffled()
+    .map((order) => prim(rooms, order))
+
+  return connections.map((connections): Dungeon => ({
     rooms,
-    connections: prim(rooms, order),
+    connections,
+    tunnels: [],
   }))
 })
 
@@ -193,13 +203,8 @@ const dungeonGen = roomsGen.flatMap((rooms): Gen<Dungeon> => {
 
 const dungeon = dungeonGen.run()
 
-function drawRooms(rooms: Array<Room | null>): string {
-  const grid = Array.from(
-    { length: SCREEN_HEIGHT },
-    () => Array<string>(SCREEN_WIDTH).fill(' '),
-  )
-
-  rooms.forEach((room, i) => {
+function drawRooms(dungeon: Dungeon, grid: string[][]): void {
+  dungeon.rooms.forEach((room, i) => {
     if (room === null) return
 
     const regionX = (i % 3) * REGION_SIZE.width
@@ -231,12 +236,24 @@ function drawRooms(rooms: Array<Room | null>): string {
       }
     }
   })
-
-  return grid.map((row) => row.join('')).join('\n') + '\n'
 }
 
+function drawTunnels(dungeon: Dungeon, grid: string[][]): void {
+  // todo
+  void (dungeon)
+  void (grid)
+}
+
+const grid = Array.from(
+  { length: SCREEN_HEIGHT },
+  () => Array<string>(SCREEN_WIDTH).fill(' '),
+)
+
+drawRooms(dungeon, grid)
+drawTunnels(dungeon, grid)
+
 const term = document.querySelector<HTMLPreElement>('#term')!
-term.textContent = drawRooms(dungeon.rooms)
+term.textContent = grid.map((row) => row.join('')).join('\n')
 
 /**
  *    0        1         2         3         4         5         6         7         8
