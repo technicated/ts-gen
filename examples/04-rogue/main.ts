@@ -187,6 +187,94 @@ const roomsGen: Gen<Rooms> = Gen.zip(
   return rooms.map((room, idx) => leftOutRooms.includes(idx) ? null : room) as Rooms
 })
 
+function makeTunnel(rooms: Rooms, connection: Connection): Tunnel {
+  const points: Point[] = []
+
+  const from = Math.min(connection.from, connection.to)
+  const to = Math.max(connection.from, connection.to)
+
+  const fromRoom = rooms[from]!
+  const toRoom = rooms[to]!
+
+  const isSameRow = (() => {
+    switch (from) {
+      case 0: { return (to === 1) || (to === 2) }
+      case 1: { return (to === 2) }
+      case 2: { return false }
+      case 3: { return (to === 4) || (to === 5) }
+      case 4: { return (to === 5) }
+      case 5: { return false }
+      case 6: { return (to === 7) || (to === 8) }
+      case 7: { return (to === 8) }
+      case 8: { return false }
+    }
+
+    throw new Error(`Unknown (from ${from} to ${to})`)
+  })()
+
+  const isSameCol = (() => {
+    switch (from) {
+      case 0: { return (to === 3) || (to === 6) }
+      case 1: { return (to === 4) || (to === 7) }
+      case 2: { return (to === 5) || (to === 8) }
+      case 3: { return (to === 6) }
+      case 4: { return (to === 7) }
+      case 5: { return (to === 8) }
+      case 6: { return false }
+      case 7: { return false }
+      case 8: { return false }
+    }
+  })()
+
+  if (isSameRow) {
+    const x1 = (from % 3) * REGION_SIZE.width
+      + fromRoom.offset.x
+      + fromRoom.size.width
+      - 1
+
+    const y1 = Math.floor(from / 3) * REGION_SIZE.height
+      + fromRoom.offset.y
+      + Math.floor(Math.random() * (fromRoom.size.height - 2))
+      + 1
+
+    const x2 = (to % 3) * REGION_SIZE.width
+      + toRoom.offset.x
+
+    const y2 = Math.floor(to / 3) * REGION_SIZE.height
+      + toRoom.offset.y
+      + Math.floor(Math.random() * (toRoom.size.height - 2))
+      + 1
+
+    points.push({ x: x1, y: y1 })
+    points.push({ x: x2, y: y2 })
+  } else if (isSameCol) {
+    const x1 = (from % 3) * REGION_SIZE.width
+      + fromRoom.offset.x
+      + Math.floor(Math.random() * (fromRoom.size.width - 2))
+      + 1
+
+    const y1 = Math.floor(from / 3) * REGION_SIZE.height
+      + fromRoom.offset.y
+      + fromRoom.size.height
+      - 1
+
+    const x2 = (to % 3) * REGION_SIZE.width
+      + toRoom.offset.x
+      + Math.floor(Math.random() * (toRoom.size.width - 2))
+      + 1
+
+    const y2 = Math.floor(to / 3) * REGION_SIZE.height
+      + toRoom.offset.y
+
+    points.push({ x: x1, y: y1 })
+    points.push({ x: x2, y: y2 })
+  } else {
+    // todo
+  }
+
+  return { ...connection, points }
+}
+
 const dungeonGen = roomsGen.flatMap((rooms): Gen<Dungeon> => {
   const connections = Gen.always([0, 1, 2, 3, 4, 5, 6, 7, 8])
     .shuffled()
@@ -195,13 +283,40 @@ const dungeonGen = roomsGen.flatMap((rooms): Gen<Dungeon> => {
   return connections.map((connections): Dungeon => ({
     rooms,
     connections,
-    tunnels: [],
+    tunnels: connections.map((conn) => makeTunnel(rooms, conn)),
   }))
 })
 
 // ----------  END GEN  --------------------------------------------------------
 
+// ----------  HELPERS  --------------------------------------------------------
+
+function debugRegions(str: string): string {
+  return str.split('\n').map((line, idx) => {
+    if (idx < REGION_SIZE.height) {
+      return `<span style="background-color: red">${line.slice(0, REGION_SIZE.width)}</span>`
+        + `<span style="background-color: purple">${line.slice(REGION_SIZE.width, REGION_SIZE.width * 2)}</span>`
+        + `<span style="background-color: red">${line.slice(REGION_SIZE.width * 2, REGION_SIZE.width * 3)}</span>`
+    } else if (idx < REGION_SIZE.height * 2) {
+      return `<span style="background-color: purple">${line.slice(0, REGION_SIZE.width)}</span>`
+        + `<span style="background-color: red">${line.slice(REGION_SIZE.width, REGION_SIZE.width * 2)}</span>`
+        + `<span style="background-color: purple">${line.slice(REGION_SIZE.width * 2, REGION_SIZE.width * 3)}</span>`
+    } else if (idx < REGION_SIZE.height * 3) {
+      return `<span style="background-color: red">${line.slice(0, REGION_SIZE.width)}</span>`
+        + `<span style="background-color: purple">${line.slice(REGION_SIZE.width, REGION_SIZE.width * 2)}</span>`
+        + `<span style="background-color: red">${line.slice(REGION_SIZE.width * 2, REGION_SIZE.width * 3)}</span>`
+    } else {
+      return line
+    }
+  }).join('\n')
+}
+
+void (debugRegions)
+
+// ----------  END HELPERS  ----------------------------------------------------
+
 const dungeon = dungeonGen.run()
+console.log({ dungeon })
 
 function drawRooms(dungeon: Dungeon, grid: string[][]): void {
   dungeon.rooms.forEach((room, i) => {
@@ -242,6 +357,12 @@ function drawTunnels(dungeon: Dungeon, grid: string[][]): void {
   // todo
   void (dungeon)
   void (grid)
+
+  for (const tunnel of dungeon.tunnels) {
+    for (const point of tunnel.points) {
+      grid[point.y][point.x] = '+'
+    }
+  }
 }
 
 const grid = Array.from(
@@ -253,7 +374,7 @@ drawRooms(dungeon, grid)
 drawTunnels(dungeon, grid)
 
 const term = document.querySelector<HTMLPreElement>('#term')!
-term.textContent = grid.map((row) => row.join('')).join('\n')
+term.innerHTML = debugRegions(grid.map((row) => row.join('')).join('\n'))
 
 /**
  *    0        1         2         3         4         5         6         7         8
