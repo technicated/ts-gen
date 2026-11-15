@@ -196,35 +196,14 @@ function makeTunnel(rooms: Rooms, connection: Connection): Tunnel {
   const fromRoom = rooms[from]!
   const toRoom = rooms[to]!
 
-  const isSameRow = (() => {
-    switch (from) {
-      case 0: { return (to === 1) || (to === 2) }
-      case 1: { return (to === 2) }
-      case 2: { return false }
-      case 3: { return (to === 4) || (to === 5) }
-      case 4: { return (to === 5) }
-      case 5: { return false }
-      case 6: { return (to === 7) || (to === 8) }
-      case 7: { return (to === 8) }
-      case 8: { return false }
-    }
+  const fromRow = Math.floor(from / 3)
+  const toRow = Math.floor(to / 3)
 
-    throw new Error(`Unknown (from ${from} to ${to})`)
-  })()
+  const fromCol = from % 3
+  const toCol = to % 3
 
-  const isSameCol = (() => {
-    switch (from) {
-      case 0: { return (to === 3) || (to === 6) }
-      case 1: { return (to === 4) || (to === 7) }
-      case 2: { return (to === 5) || (to === 8) }
-      case 3: { return (to === 6) }
-      case 4: { return (to === 7) }
-      case 5: { return (to === 8) }
-      case 6: { return false }
-      case 7: { return false }
-      case 8: { return false }
-    }
-  })()
+  const isSameRow = fromRow === toRow
+  const isSameCol = fromCol === toCol
 
   if (isSameRow) {
     const x1 = (from % 3) * REGION_SIZE.width
@@ -245,8 +224,21 @@ function makeTunnel(rooms: Rooms, connection: Connection): Tunnel {
       + Math.floor(Math.random() * (toRoom.size.height - 2))
       + 1
 
-    points.push({ x: x1, y: y1 })
-    points.push({ x: x2, y: y2 })
+    const midX = Gen.safeInteger({ min: x1 + 1, max: x2 - 1 }).run()
+    const minY = Math.min(y1, y2)
+    const maxY = Math.max(y1, y2)
+
+    for (let x = x1; x < midX; x += 1) {
+      points.push({ x, y: y1 })
+    }
+
+    for (let y = minY; y <= maxY; y += 1) {
+      points.push({ x: midX, y })
+    }
+
+    for (let x = midX + 1; x <= x2; x += 1) {
+      points.push({ x, y: y2 })
+    }
   } else if (isSameCol) {
     const x1 = (from % 3) * REGION_SIZE.width
       + fromRoom.offset.x
@@ -266,10 +258,24 @@ function makeTunnel(rooms: Rooms, connection: Connection): Tunnel {
     const y2 = Math.floor(to / 3) * REGION_SIZE.height
       + toRoom.offset.y
 
-    points.push({ x: x1, y: y1 })
-    points.push({ x: x2, y: y2 })
+    const midY = Gen.safeInteger({ min: y1 + 1, max: y2 - 1 }).run()
+    const minX = Math.min(x1, x2)
+    const maxX = Math.max(x1, x2)
+
+    for (let y = y1; y < midY; y += 1) {
+      points.push({ x: x1, y })
+    }
+
+    for (let x = minX; x <= maxX; x += 1) {
+      points.push({ x, y: midY })
+    }
+
+    for (let y = midY + 1; y <= y2; y += 1) {
+      points.push({ x: x2, y })
+    }
   } else {
     // todo
+    console.log({ from, to })
   }
 
   return { ...connection, points }
@@ -360,7 +366,14 @@ function drawTunnels(dungeon: Dungeon, grid: string[][]): void {
 
   for (const tunnel of dungeon.tunnels) {
     for (const point of tunnel.points) {
-      grid[point.y][point.x] = '+'
+      grid[point.y][point.x] = '#'
+    }
+    // todo remove if
+    if (tunnel.points.length) {
+      const first = tunnel.points[0]
+      const last = tunnel.points.at(-1)!
+      grid[first.y][first.x] = '+'
+      grid[last.y][last.x] = '+'
     }
   }
 }
@@ -374,7 +387,7 @@ drawRooms(dungeon, grid)
 drawTunnels(dungeon, grid)
 
 const term = document.querySelector<HTMLPreElement>('#term')!
-term.innerHTML = debugRegions(grid.map((row) => row.join('')).join('\n'))
+term.innerHTML = grid.map((row) => row.join('')).join('\n')
 
 /**
  *    0        1         2         3         4         5         6         7         8
