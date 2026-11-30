@@ -2,10 +2,6 @@ import { Gen } from '../../src'
 
 // ----------  TYPES  ----------------------------------------------------------
 
-interface CandidateConnection extends Connection {
-  distance: number
-}
-
 interface Connection {
   from: number
   to: number
@@ -72,98 +68,58 @@ const MAX_ROOM_SIZE: Size = {
   height: REGION_SIZE.height - 2,
 }
 
+const EDGES = [
+  [{ from: 0, to: 1 }, { from: 0, to: 3 }],
+  [{ from: 1, to: 0 }, { from: 1, to: 2 }, { from: 1, to: 4 }],
+  [{ from: 2, to: 1 }, { from: 2, to: 5 }],
+  [{ from: 3, to: 0 }, { from: 3, to: 4 }, { from: 3, to: 6 }],
+  [{ from: 4, to: 1 }, { from: 4, to: 3 }, { from: 4, to: 5 }, { from: 4, to: 7 }],
+  [{ from: 5, to: 2 }, { from: 5, to: 4 }, { from: 5, to: 8 }],
+  [{ from: 6, to: 3 }, { from: 6, to: 7 }],
+  [{ from: 7, to: 4 }, { from: 7, to: 6 }, { from: 7, to: 8 }],
+  [{ from: 8, to: 5 }, { from: 8, to: 7 }],
+]
+
 // ----------  END CONSTANTS  --------------------------------------------------
 
-// ----------  GEOMETRY  -------------------------------------------------------
+// ----------  HELPERS  --------------------------------------------------------
 
-function distanceSquared(a: Point, b: Point): number {
-  const dx = a.x - b.x
-  const dy = a.y - b.y
-  return dx * dx + dy * dy
-}
-
-function roomCenter(index: number, room: Room): Point {
-  const regionX = (index % REGION_COUNT) * REGION_SIZE.width
-  const regionY = Math.floor(index / REGION_COUNT) * REGION_SIZE.height
-
-  return {
-    x: regionX + room.offset.x + Math.floor(room.size.width / 2),
-    y: regionY + room.offset.y + Math.floor(room.size.height / 2),
+function connectionsGenVisit(
+  visited: Set<number>,
+  frontier: Array<{ from: number, to: number }>,
+  connections: Connection[],
+): Gen<Connection[]> {
+  if (frontier.length === 0) {
+    return Gen.always(connections)
   }
-}
 
-// ----------  END GEOMETRY  ---------------------------------------------------
+  return Gen.elementOf(frontier).compactMap((edge) => edge).flatMap((edge) => {
+    const nextFrontier = [...frontier]
+    nextFrontier.splice(nextFrontier.indexOf(edge), 1)
 
-// ----------  CONNECTIONS GENERATION  -----------------------------------------
-
-function getCandidateConnections(
-  rooms: Rooms,
-  connected: Set<number>,
-  tieBreakOrder: number[],
-): CandidateConnection[] {
-  const candidates: CandidateConnection[] = []
-
-  const tieBreakRank = new Map(
-    tieBreakOrder.map((index, rank) => [index, rank]),
-  )
-
-  for (const from of connected) {
-    const sourceRoom = rooms[from]!
-
-    for (let to = 0; to < rooms.length; to += 1) {
-      if (connected.has(to)) continue
-
-      const targetRoom = rooms[to]
-      if (targetRoom === null) continue
-
-      const distance = distanceSquared(
-        roomCenter(from, sourceRoom),
-        roomCenter(to, targetRoom),
-      )
-
-      candidates.push({ from, to, distance })
+    if (visited.has(edge.to)) {
+      return connectionsGenVisit(visited, nextFrontier, connections)
     }
-  }
 
-  return candidates.sort((a, b) => {
-    return (a.distance - b.distance)
-      || (tieBreakRank.get(a.to)! - tieBreakRank.get(b.to)!)
+    return connectionsGenVisit(
+      new Set([...visited, edge.to]),
+      [...nextFrontier, ...EDGES[edge.to]],
+      [...connections, edge],
+    )
   })
 }
 
-function prim(rooms: Rooms, tieBreakOrder: number[]): Connection[] {
-  const occupied = tieBreakOrder.filter(
-    (index) => rooms[index] !== null,
-  )
-
-  if (occupied.length <= 1) return []
-
-  const connected = new Set<number>([occupied[0]])
-  const connections: Connection[] = []
-
-  while (connected.size < occupied.length) {
-    const candidates = getCandidateConnections(
-      rooms,
-      connected,
-      tieBreakOrder,
-    )
-
-    const next = candidates[0]
-
-    if (next === undefined) {
-      throw new Error('Unable to connect all rooms')
-    }
-
-    connections.push({ from: next.from, to: next.to })
-    connected.add(next.to)
-  }
-
-  return connections
-}
-
-// ----------  END CONNECTIONS GENERATION  -------------------------------------
+// ----------  END HELPERS  ----------------------------------------------------
 
 // ----------  GEN  ------------------------------------------------------------
+
+const connectionsGen = Gen.safeInteger({ min: 0, max: 8 }).flatMap((first) => {
+  return connectionsGenVisit(
+    new Set([first]),
+    [...EDGES[first]],
+    [],
+  )
+})
 
 const leftOutRoomsGen = Gen.zip(
   Gen.always([0, 1, 2, 3, 4, 5, 6, 7, 8]).shuffled(),
@@ -281,16 +237,40 @@ function makeTunnel(rooms: Rooms, connection: Connection): Tunnel {
   return { ...connection, points }
 }
 
-const dungeonGen = roomsGen.flatMap((rooms): Gen<Dungeon> => {
-  const connections = Gen.always([0, 1, 2, 3, 4, 5, 6, 7, 8])
-    .shuffled()
-    .map((order) => prim(rooms, order))
+/* function my_conn(): Connection[] {
+  const visited = new Set<number>()
 
-  return connections.map((connections): Dungeon => ({
+  const first = Gen.safeInteger({ min: 0, max: 8 }).run()
+  visited.add(first)
+
+  const frontier = [...EDGES[first]]
+  const connections: Connection[] = []
+
+  while (frontier.length > 0) {
+    const edge = Gen.elementOf(frontier).run()!
+
+    if (visited.has(edge.to)) {
+      frontier.splice(frontier.indexOf(edge), 1)
+    } else {
+      connections.push(edge)
+      visited.add(edge.to)
+      frontier.push(...EDGES[edge.to])
+    }
+  }
+
+  return connections
+} */
+
+const dungeonGen = Gen.zip(roomsGen, connectionsGen).map(([rooms, connections]): Dungeon => {
+  /* const connections = Gen.always([0, 1, 2, 3, 4, 5, 6, 7, 8])
+    .shuffled()
+    .map((order) => prim(rooms, order)) */
+
+  return {
     rooms,
     connections,
     tunnels: connections.map((conn) => makeTunnel(rooms, conn)),
-  }))
+  }
 })
 
 // ----------  END GEN  --------------------------------------------------------
