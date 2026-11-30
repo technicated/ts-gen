@@ -237,35 +237,7 @@ function makeTunnel(rooms: Rooms, connection: Connection): Tunnel {
   return { ...connection, points }
 }
 
-/* function my_conn(): Connection[] {
-  const visited = new Set<number>()
-
-  const first = Gen.safeInteger({ min: 0, max: 8 }).run()
-  visited.add(first)
-
-  const frontier = [...EDGES[first]]
-  const connections: Connection[] = []
-
-  while (frontier.length > 0) {
-    const edge = Gen.elementOf(frontier).run()!
-
-    if (visited.has(edge.to)) {
-      frontier.splice(frontier.indexOf(edge), 1)
-    } else {
-      connections.push(edge)
-      visited.add(edge.to)
-      frontier.push(...EDGES[edge.to])
-    }
-  }
-
-  return connections
-} */
-
 const dungeonGen = Gen.zip(roomsGen, connectionsGen).map(([rooms, connections]): Dungeon => {
-  /* const connections = Gen.always([0, 1, 2, 3, 4, 5, 6, 7, 8])
-    .shuffled()
-    .map((order) => prim(rooms, order)) */
-
   return {
     rooms,
     connections,
