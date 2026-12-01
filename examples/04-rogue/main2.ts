@@ -157,13 +157,108 @@ const regionsGen: Gen<Regions> = Gen.zip(
   return rooms.map((room, idx) => goneRooms.includes(idx) ? junctions[idx] : room) as Regions
 })
 
-const dungeonGen = Gen.zip(regionsGen, connectionsGen).map(([regions, connections]): Dungeon => {
+function tunnelGen(regions: Regions, connection: Connection): Gen<Tunnel> {
+  return new Gen((rng): Tunnel => {
+    const from = Math.min(connection.from, connection.to)
+    const to = Math.max(connection.from, connection.to)
+
+    const fromRow = Math.floor(from / 3)
+    const toRow = Math.floor(to / 3)
+
+    const fromCol = from % 3
+    const toCol = to % 3
+
+    const isSameRow = fromRow === toRow
+    const isSameCol = fromCol === toCol
+
+    const fromMinX = fromCol * REGION_SIZE.width + regions[from].offset.dx
+    const fromMaxX = fromMinX + (isRoom(regions[from]) ? regions[from].size.width : 1) - 1
+    const fromMinY = fromRow * REGION_SIZE.height + regions[from].offset.dy
+    const fromMaxY = fromMinY + (isRoom(regions[from]) ? regions[from].size.height : 1) - 1
+
+    const toMinX = toCol * REGION_SIZE.width + regions[to].offset.dx
+    const toMaxX = toMinX + (isRoom(regions[to]) ? regions[to].size.width : 1) - 1
+    const toMinY = toRow * REGION_SIZE.height + regions[to].offset.dy
+    const toMaxY = toMinY + (isRoom(regions[to]) ? regions[to].size.height : 1) - 1
+
+    const points: Point[] = []
+
+    if (isSameRow) {
+      const midX = Gen.safeInteger({
+        min: fromMaxX + 1,
+        max: toMinX - 1,
+      }).run(rng)
+
+      const startY = (fromMinY === fromMaxY)
+        ? Gen.always(fromMinY).run()
+        : Gen.safeInteger({ min: fromMinY + 1, max: fromMaxY - 1 }).run(rng)
+
+      const endY = (toMinY === toMaxY)
+        ? Gen.always(toMinY).run()
+        : Gen.safeInteger({ min: toMinY + 1, max: toMaxY - 1 }).run(rng)
+
+      const minY = Math.min(startY, endY)
+      const maxY = Math.max(startY, endY)
+
+      for (let x = fromMaxX; x <= midX; x += 1) {
+        points.push({ x, y: startY })
+      }
+
+      for (let y = minY; y <= maxY; y += 1) {
+        points.push({ x: midX, y })
+      }
+
+      for (let x = midX; x <= toMinX; x += 1) {
+        points.push({ x, y: endY })
+      }
+    } else if (isSameCol) {
+      const midY = Gen.safeInteger({
+        min: fromMaxY + 1,
+        max: toMinY - 1,
+      }).run(rng)
+
+      const startX = (fromMinX === fromMaxX)
+        ? Gen.always(fromMinX).run()
+        : Gen.safeInteger({ min: fromMinX + 1, max: fromMaxX - 1 }).run(rng)
+
+      const endX = (toMinX === toMaxX)
+        ? Gen.always(toMinX).run()
+        : Gen.safeInteger({ min: toMinX + 1, max: toMaxX - 1 }).run(rng)
+
+      const minX = Math.min(startX, endX)
+      const maxX = Math.max(startX, endX)
+
+      for (let y = fromMaxY; y <= midY; y += 1) {
+        points.push({ x: startX, y })
+      }
+
+      for (let x = minX; x <= maxX; x += 1) {
+        points.push({ x, y: midY })
+      }
+
+      for (let y = midY; y <= toMinY; y += 1) {
+        points.push({ x: endX, y })
+      }
+    } else {
+      throw new Error('not possible')
+    }
+
+    return { points }
+  })
+}
+
+const dungeonGen = Gen.zip(regionsGen, connectionsGen).flatMap(([regions, connections]) => {
+  return Gen.zip(...connections.map((conn) => tunnelGen(regions, conn))).map((tunnels): Dungeon => {
+    return { regions, connections, tunnels }
+  })
+})
+/* .map(([regions, connections]): Dungeon => {
   return {
     regions,
     connections,
     tunnels: [],
   }
-})
+}) */
 
 // ----------  END GEN  --------------------------------------------------------
 
