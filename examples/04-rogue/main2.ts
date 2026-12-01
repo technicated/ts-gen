@@ -9,8 +9,12 @@ interface Connection {
 
 interface Dungeon {
   connections: Connection[]
-  rooms: Room[]
+  regions: Regions
   tunnels: Tunnel[]
+}
+
+interface Junction {
+  offset: Offset
 }
 
 interface Offset {
@@ -23,8 +27,16 @@ interface Point {
   y: number
 }
 
+type Region = Room | Junction
+
+type Regions = [
+  Region, Region, Region,
+  Region, Region, Region,
+  Region, Region, Region,
+  Region, Region, Region,
+]
+
 interface Room {
-  index: number
   offset: Offset
   size: Size
 }
@@ -78,6 +90,10 @@ const EDGES = [
 
 // ----------  HELPERS  --------------------------------------------------------
 
+function isRoom(region: Region): region is Room {
+  return 'size' in region
+}
+
 // ----------  END HELPERS  ----------------------------------------------------
 
 // ----------  GEN  ------------------------------------------------------------
@@ -113,33 +129,37 @@ const connectionsGen = Gen.safeInteger({ min: 0, max: 8 }).flatMap((first) => {
   return step(new Set([first]), new Set(EDGES[first]), [])
 })
 
-const leftOutRoomsGen = Gen.zip(
+const goneRoomsGen = Gen.zip(
   Gen.always([0, 1, 2, 3, 4, 5, 6, 7, 8]).shuffled(),
   Gen.safeInteger({ min: 0, max: 3 }),
 ).map(([indices, len]) => indices.slice(0, len))
 
-function roomGen(index: number): Gen<Room> {
+const roomGen: Gen<Room> = Gen.zip(
+  Gen.safeInteger({ min: MIN_ROOM_SIZE.width, max: MAX_ROOM_SIZE.width }),
+  Gen.safeInteger({ min: MIN_ROOM_SIZE.height, max: MAX_ROOM_SIZE.height }),
+).flatMap(([width, height]): Gen<Room> => {
   return Gen.zip(
-    Gen.safeInteger({ min: MIN_ROOM_SIZE.width, max: MAX_ROOM_SIZE.width }),
-    Gen.safeInteger({ min: MIN_ROOM_SIZE.height, max: MAX_ROOM_SIZE.height }),
-  ).flatMap(([width, height]): Gen<Room> => {
-    return Gen.zip(
-      Gen.safeInteger({ min: 1, max: REGION_SIZE.width - width - 1 }),
-      Gen.safeInteger({ min: 1, max: REGION_SIZE.height - height - 1 }),
-    ).map(([dx, dy]) => ({ index, offset: { dx, dy }, size: { width, height } }))
-  })
-}
-
-const roomsGen: Gen<Room[]> = Gen.zip(
-  Gen.zip(...[0, 1, 2, 3, 4, 5, 6, 7, 8].map((index) => roomGen(index))),
-  leftOutRoomsGen,
-).map(([rooms, leftOutRooms]) => {
-  return rooms.filter((room) => !leftOutRooms.includes(room.index))
+    Gen.safeInteger({ min: 1, max: REGION_SIZE.width - width - 1 }),
+    Gen.safeInteger({ min: 1, max: REGION_SIZE.height - height - 1 }),
+  ).map(([dx, dy]) => ({ offset: { dx, dy }, size: { width, height } }))
 })
 
-const dungeonGen = Gen.zip(roomsGen, connectionsGen).map(([rooms, connections]): Dungeon => {
+const junctionGen: Gen<Junction> = Gen.zip(
+  Gen.safeInteger({ min: 1, max: REGION_SIZE.width - 2 }),
+  Gen.safeInteger({ min: 1, max: REGION_SIZE.height - 2 }),
+).map(([dx, dy]) => ({ offset: { dx, dy } }))
+
+const regionsGen: Gen<Regions> = Gen.zip(
+  roomGen.arrayOfLength(Gen.always(9)),
+  junctionGen.arrayOfLength(Gen.always(9)),
+  goneRoomsGen,
+).map(([rooms, junctions, goneRooms]) => {
+  return rooms.map((room, idx) => goneRooms.includes(idx) ? junctions[idx] : room) as Regions
+})
+
+const dungeonGen = Gen.zip(regionsGen, connectionsGen).map(([regions, connections]): Dungeon => {
   return {
-    rooms,
+    regions,
     connections,
     tunnels: [],
   }
@@ -177,34 +197,38 @@ const dungeon = dungeonGen.run()
 console.log({ dungeon })
 
 function drawRooms(dungeon: Dungeon, grid: string[][]): void {
-  dungeon.rooms.forEach((room) => {
-    const regionX = (room.index % 3) * REGION_SIZE.width
-    const regionY = Math.floor(room.index / 3) * REGION_SIZE.height
+  dungeon.regions.forEach((region, index) => {
+    const regionX = (index % 3) * REGION_SIZE.width
+    const regionY = Math.floor(index / 3) * REGION_SIZE.height
 
-    const { offset, size } = room
+    if (isRoom(region)) {
+      const { offset, size } = region
 
-    const left = regionX + offset.dx
-    const top = regionY + offset.dy
-    const right = left + size.width - 1
-    const bottom = top + size.height - 1
+      const left = regionX + offset.dx
+      const top = regionY + offset.dy
+      const right = left + size.width - 1
+      const bottom = top + size.height - 1
 
-    for (let y = top; y <= bottom; y += 1) {
-      for (let x = left; x <= right; x += 1) {
-        if (
-          x < 0 || x >= SCREEN_WIDTH
-          || y < 0 || y >= SCREEN_HEIGHT
-        ) {
-          continue
-        }
+      for (let y = top; y <= bottom; y += 1) {
+        for (let x = left; x <= right; x += 1) {
+          if (
+            x < 0 || x >= SCREEN_WIDTH
+            || y < 0 || y >= SCREEN_HEIGHT
+          ) {
+            continue
+          }
 
-        if (y === top || y === bottom) {
-          grid[y][x] = '-'
-        } else if (x === left || x === right) {
-          grid[y][x] = '|'
-        } else {
-          grid[y][x] = '.'
+          if (y === top || y === bottom) {
+            grid[y][x] = '-'
+          } else if (x === left || x === right) {
+            grid[y][x] = '|'
+          } else {
+            grid[y][x] = '.'
+          }
         }
       }
+    } else {
+      grid[regionY + region.offset.dy][regionX + region.offset.dx] = 'x'
     }
   })
 }
