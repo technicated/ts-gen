@@ -333,12 +333,19 @@ function drawTunnels(dungeon: Dungeon, grid: string[][]): void {
     for (const point of tunnel.points) {
       grid[point.y][point.x] = '#'
     }
-    // todo remove if
-    if (tunnel.points.length) {
-      const first = tunnel.points[0]
-      const last = tunnel.points.at(-1)!
-      grid[first.y][first.x] = '+'
-      grid[last.y][last.x] = '+'
+
+    const from = tunnel.points[0]
+    const fromRowMul = Math.floor(from.y / REGION_SIZE.height)
+    const fromRegion = 3 * fromRowMul + Math.floor(from.x / REGION_SIZE.width)
+    if (isRoom(dungeon.regions[fromRegion])) {
+      grid[from.y][from.x] = '+'
+    }
+
+    const to = tunnel.points.at(-1)!
+    const toRowMul = Math.floor(to.y / REGION_SIZE.height)
+    const toRegion = 3 * toRowMul + Math.floor(to.x / REGION_SIZE.width)
+    if (isRoom(dungeon.regions[toRegion])) {
+      grid[to.y][to.x] = '+'
     }
   }
 }
@@ -352,7 +359,7 @@ drawRooms(dungeon, grid)
 drawTunnels(dungeon, grid)
 
 const term = document.querySelector<HTMLPreElement>('#term')!
-term.innerHTML = debugRegions(grid.map((row) => row.join('')).join('\n'))
+term.innerHTML = grid.map((row) => row.join('')).join('\n')
 
 /**
  *    0        1         2         3         4         5         6         7         8
