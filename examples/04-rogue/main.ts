@@ -110,14 +110,39 @@ function tellRegionIdx(x: number, y: number): number | undefined {
 
 // ----------  GEN  ------------------------------------------------------------
 
-const connectionsGen = Gen.safeInteger({ min: 0, max: 8 }).flatMap((first) => {
+const connectionsGen = Gen.zip(
+  Gen.safeInteger({ min: 0, max: 8 }),
+  Gen.bool,
+).flatMap(([first, addLoop]) => {
   const step = (
     visited: ReadonlySet<number>,
     frontier: ReadonlySet<Connection>,
     connections: readonly Connection[],
   ): Gen<Connection[]> => {
     if (frontier.size === 0) {
-      return Gen.always([...connections])
+      if (!addLoop) {
+        return Gen.always([...connections])
+      }
+
+      // 1. Collect all valid edges from visited nodes that aren't already used
+      const unusedEdges = [...visited].flatMap((node) =>
+        EDGES[node].filter((candidate) =>
+          !connections.some((c) =>
+            (c.from === candidate.from && c.to === candidate.to)
+            || (c.from === candidate.to && c.to === candidate.from), // Handle undirected duplicates
+          ),
+        ),
+      )
+
+      // 2. If there are no unused edges left (e.g., graph is already a tree), return as-is
+      if (unusedEdges.length === 0) {
+        return Gen.always([...connections])
+      }
+
+      // 3. Pick one redundant edge and append it
+      return Gen.elementOf(unusedEdges)
+        .compactMap((e) => e)
+        .map((extraEdge) => [...connections, extraEdge])
     }
 
     return Gen.elementOf(frontier).compactMap((e) => e).flatMap((edge) => {
@@ -380,7 +405,7 @@ const debugColors = [
   'turquoise',
   'goldenrod',
   'seagreen',
-  // 'steelblue',
+  'steelblue',
 ]
 
 let lastGrid: HTMLSpanElement[][] = []
