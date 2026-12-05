@@ -1,4 +1,5 @@
-import { Gen } from '../../src'
+import { Gen, RandomNumberGenerator } from '../../src'
+import { defaultRng, math, xoshiro128 } from '../../src/lib/rngs'
 
 // ----------  TYPES  ----------------------------------------------------------
 
@@ -9,13 +10,17 @@ interface Connection {
 
 interface Dungeon {
   connections: Connection[]
-  rooms: Rooms
+  regions: Regions
   tunnels: Tunnel[]
 }
 
+interface Junction {
+  offset: Offset
+}
+
 interface Offset {
-  x: number
-  y: number
+  dx: number
+  dy: number
 }
 
 interface Point {
@@ -23,23 +28,26 @@ interface Point {
   y: number
 }
 
+type Region = Room | Junction
+
+type Regions = [
+  Region, Region, Region,
+  Region, Region, Region,
+  Region, Region, Region,
+  Region, Region, Region,
+]
+
 interface Room {
   offset: Offset
   size: Size
 }
-
-type Rooms = [
-  Room | null, Room | null, Room | null,
-  Room | null, Room | null, Room | null,
-  Room | null, Room | null, Room | null,
-]
 
 interface Size {
   width: number
   height: number
 }
 
-interface Tunnel extends Connection {
+interface Tunnel {
   points: Point[]
 }
 
@@ -51,7 +59,6 @@ const SCREEN_WIDTH = 80
 const SCREEN_HEIGHT = 24
 
 const REGION_COUNT = 3
-const ROOM_COUNT = REGION_COUNT ** 2
 
 const REGION_SIZE: Size = {
   width: Math.floor(SCREEN_WIDTH / REGION_COUNT),
@@ -84,29 +91,8 @@ const EDGES = [
 
 // ----------  HELPERS  --------------------------------------------------------
 
-function connectionsGenVisit(
-  visited: Set<number>,
-  frontier: Array<{ from: number, to: number }>,
-  connections: Connection[],
-): Gen<Connection[]> {
-  if (frontier.length === 0) {
-    return Gen.always(connections)
-  }
-
-  return Gen.elementOf(frontier).compactMap((edge) => edge).flatMap((edge) => {
-    const nextFrontier = [...frontier]
-    nextFrontier.splice(nextFrontier.indexOf(edge), 1)
-
-    if (visited.has(edge.to)) {
-      return connectionsGenVisit(visited, nextFrontier, connections)
-    }
-
-    return connectionsGenVisit(
-      new Set([...visited, edge.to]),
-      [...nextFrontier, ...EDGES[edge.to]],
-      [...connections, edge],
-    )
-  })
+function isRoom(region: Region): region is Room {
+  return 'size' in region
 }
 
 // ----------  END HELPERS  ----------------------------------------------------
@@ -114,140 +100,170 @@ function connectionsGenVisit(
 // ----------  GEN  ------------------------------------------------------------
 
 const connectionsGen = Gen.safeInteger({ min: 0, max: 8 }).flatMap((first) => {
-  return connectionsGenVisit(
-    new Set([first]),
-    [...EDGES[first]],
-    [],
-  )
+  const step = (
+    visited: ReadonlySet<number>,
+    frontier: ReadonlySet<Connection>,
+    connections: readonly Connection[],
+  ): Gen<Connection[]> => {
+    if (frontier.size === 0) {
+      return Gen.always([...connections])
+    }
+
+    return Gen.elementOf(frontier).compactMap((e) => e).flatMap((edge) => {
+      // Remove the picked edge immutably
+      const nextFrontier = new Set(frontier)
+      nextFrontier.delete(edge)
+
+      // If already visited, recurse with the updated frontier
+      if (visited.has(edge.to)) {
+        return step(visited, nextFrontier, connections)
+      }
+
+      // Otherwise, record the edge, mark visited, and add new edges to frontier
+      const nextVisited = new Set(visited).add(edge.to)
+      EDGES[edge.to].forEach((e) => nextFrontier.add(e))
+
+      return step(nextVisited, nextFrontier, [...connections, edge])
+    })
+  }
+
+  return step(new Set([first]), new Set(EDGES[first]), [])
 })
 
-const leftOutRoomsGen = Gen.zip(
+const goneRoomsGen = Gen.zip(
   Gen.always([0, 1, 2, 3, 4, 5, 6, 7, 8]).shuffled(),
-  Gen.safeInteger({ min: 0, max: 4 }),
+  Gen.safeInteger({ min: 0, max: 3 }),
 ).map(([indices, len]) => indices.slice(0, len))
 
-const roomGen = Gen.zip(
+const roomGen: Gen<Room> = Gen.zip(
   Gen.safeInteger({ min: MIN_ROOM_SIZE.width, max: MAX_ROOM_SIZE.width }),
   Gen.safeInteger({ min: MIN_ROOM_SIZE.height, max: MAX_ROOM_SIZE.height }),
 ).flatMap(([width, height]): Gen<Room> => {
   return Gen.zip(
     Gen.safeInteger({ min: 1, max: REGION_SIZE.width - width - 1 }),
     Gen.safeInteger({ min: 1, max: REGION_SIZE.height - height - 1 }),
-  ).map(([x, y]) => ({ offset: { x, y }, size: { width, height } }))
+  ).map(([dx, dy]) => ({ offset: { dx, dy }, size: { width, height } }))
 })
 
-const roomsGen: Gen<Rooms> = Gen.zip(
-  roomGen.arrayOfLength(Gen.always(ROOM_COUNT)),
-  leftOutRoomsGen,
-).map(([rooms, leftOutRooms]) => {
-  return rooms.map((room, idx) => leftOutRooms.includes(idx) ? null : room) as Rooms
+const junctionGen: Gen<Junction> = Gen.zip(
+  Gen.safeInteger({ min: 1, max: REGION_SIZE.width - 2 }),
+  Gen.safeInteger({ min: 1, max: REGION_SIZE.height - 2 }),
+).map(([dx, dy]) => ({ offset: { dx, dy } }))
+
+const regionsGen: Gen<Regions> = Gen.zip(
+  roomGen.arrayOfLength(Gen.always(9)),
+  junctionGen.arrayOfLength(Gen.always(9)),
+  goneRoomsGen,
+).map(([rooms, junctions, goneRooms]) => {
+  return rooms.map((room, idx) => goneRooms.includes(idx) ? junctions[idx] : room) as Regions
 })
 
-function makeTunnel(rooms: Rooms, connection: Connection): Tunnel {
-  const points: Point[] = []
+function tunnelGen(regions: Regions, connection: Connection): Gen<Tunnel> {
+  return new Gen((rng): Tunnel => {
+    const from = Math.min(connection.from, connection.to)
+    const to = Math.max(connection.from, connection.to)
 
-  const from = Math.min(connection.from, connection.to)
-  const to = Math.max(connection.from, connection.to)
+    const fromRow = Math.floor(from / 3)
+    const toRow = Math.floor(to / 3)
 
-  const fromRoom = rooms[from]!
-  const toRoom = rooms[to]!
+    const fromCol = from % 3
+    const toCol = to % 3
 
-  const fromRow = Math.floor(from / 3)
-  const toRow = Math.floor(to / 3)
+    const isSameRow = fromRow === toRow
+    const isSameCol = fromCol === toCol
 
-  const fromCol = from % 3
-  const toCol = to % 3
+    const fromMinX = fromCol * REGION_SIZE.width + regions[from].offset.dx
+    const fromMaxX = fromMinX + (isRoom(regions[from]) ? regions[from].size.width : 1) - 1
+    const fromMinY = fromRow * REGION_SIZE.height + regions[from].offset.dy
+    const fromMaxY = fromMinY + (isRoom(regions[from]) ? regions[from].size.height : 1) - 1
 
-  const isSameRow = fromRow === toRow
-  const isSameCol = fromCol === toCol
+    const toMinX = toCol * REGION_SIZE.width + regions[to].offset.dx
+    const toMaxX = toMinX + (isRoom(regions[to]) ? regions[to].size.width : 1) - 1
+    const toMinY = toRow * REGION_SIZE.height + regions[to].offset.dy
+    const toMaxY = toMinY + (isRoom(regions[to]) ? regions[to].size.height : 1) - 1
 
-  if (isSameRow) {
-    const x1 = (from % 3) * REGION_SIZE.width
-      + fromRoom.offset.x
-      + fromRoom.size.width
-      - 1
+    const points: Point[] = []
 
-    const y1 = Math.floor(from / 3) * REGION_SIZE.height
-      + fromRoom.offset.y
-      + Math.floor(Math.random() * (fromRoom.size.height - 2))
-      + 1
+    if (isSameRow) {
+      const midX = Gen.safeInteger({
+        min: fromMaxX + 1,
+        max: toMinX - 1,
+      }).run(rng)
 
-    const x2 = (to % 3) * REGION_SIZE.width
-      + toRoom.offset.x
+      const startY = (fromMinY === fromMaxY)
+        ? Gen.always(fromMinY).run()
+        : Gen.safeInteger({ min: fromMinY + 1, max: fromMaxY - 1 }).run(rng)
 
-    const y2 = Math.floor(to / 3) * REGION_SIZE.height
-      + toRoom.offset.y
-      + Math.floor(Math.random() * (toRoom.size.height - 2))
-      + 1
+      const endY = (toMinY === toMaxY)
+        ? Gen.always(toMinY).run()
+        : Gen.safeInteger({ min: toMinY + 1, max: toMaxY - 1 }).run(rng)
 
-    const midX = Gen.safeInteger({ min: x1 + 1, max: x2 - 1 }).run()
-    const minY = Math.min(y1, y2)
-    const maxY = Math.max(y1, y2)
+      const minY = Math.min(startY, endY)
+      const maxY = Math.max(startY, endY)
 
-    for (let x = x1; x < midX; x += 1) {
-      points.push({ x, y: y1 })
+      for (let x = fromMaxX; x <= midX; x += 1) {
+        points.push({ x, y: startY })
+      }
+
+      for (let y = minY; y <= maxY; y += 1) {
+        points.push({ x: midX, y })
+      }
+
+      for (let x = midX; x <= toMinX; x += 1) {
+        points.push({ x, y: endY })
+      }
+    } else if (isSameCol) {
+      const midY = Gen.safeInteger({
+        min: fromMaxY + 1,
+        max: toMinY - 1,
+      }).run(rng)
+
+      const startX = (fromMinX === fromMaxX)
+        ? Gen.always(fromMinX).run()
+        : Gen.safeInteger({ min: fromMinX + 1, max: fromMaxX - 1 }).run(rng)
+
+      const endX = (toMinX === toMaxX)
+        ? Gen.always(toMinX).run()
+        : Gen.safeInteger({ min: toMinX + 1, max: toMaxX - 1 }).run(rng)
+
+      const minX = Math.min(startX, endX)
+      const maxX = Math.max(startX, endX)
+
+      for (let y = fromMaxY; y <= midY; y += 1) {
+        points.push({ x: startX, y })
+      }
+
+      for (let x = minX; x <= maxX; x += 1) {
+        points.push({ x, y: midY })
+      }
+
+      for (let y = midY; y <= toMinY; y += 1) {
+        points.push({ x: endX, y })
+      }
+    } else {
+      throw new Error('not possible')
     }
 
-    for (let y = minY; y <= maxY; y += 1) {
-      points.push({ x: midX, y })
-    }
-
-    for (let x = midX + 1; x <= x2; x += 1) {
-      points.push({ x, y: y2 })
-    }
-  } else if (isSameCol) {
-    const x1 = (from % 3) * REGION_SIZE.width
-      + fromRoom.offset.x
-      + Math.floor(Math.random() * (fromRoom.size.width - 2))
-      + 1
-
-    const y1 = Math.floor(from / 3) * REGION_SIZE.height
-      + fromRoom.offset.y
-      + fromRoom.size.height
-      - 1
-
-    const x2 = (to % 3) * REGION_SIZE.width
-      + toRoom.offset.x
-      + Math.floor(Math.random() * (toRoom.size.width - 2))
-      + 1
-
-    const y2 = Math.floor(to / 3) * REGION_SIZE.height
-      + toRoom.offset.y
-
-    const midY = Gen.safeInteger({ min: y1 + 1, max: y2 - 1 }).run()
-    const minX = Math.min(x1, x2)
-    const maxX = Math.max(x1, x2)
-
-    for (let y = y1; y < midY; y += 1) {
-      points.push({ x: x1, y })
-    }
-
-    for (let x = minX; x <= maxX; x += 1) {
-      points.push({ x, y: midY })
-    }
-
-    for (let y = midY + 1; y <= y2; y += 1) {
-      points.push({ x: x2, y })
-    }
-  } else {
-    // todo
-    console.log({ from, to })
-  }
-
-  return { ...connection, points }
+    return { points }
+  })
 }
 
-const dungeonGen = Gen.zip(roomsGen, connectionsGen).map(([rooms, connections]): Dungeon => {
-  return {
-    rooms,
-    connections,
-    tunnels: connections.map((conn) => makeTunnel(rooms, conn)),
-  }
+const dungeonGen = Gen.zip(regionsGen, connectionsGen).flatMap(([regions, connections]) => {
+  return Gen.zip(...connections.map((conn) => tunnelGen(regions, conn))).map((tunnels): Dungeon => {
+    return { regions, connections, tunnels }
+  })
 })
+/* .map(([regions, connections]): Dungeon => {
+  return {
+    regions,
+    connections,
+    tunnels: [],
+  }
+}) */
 
 // ----------  END GEN  --------------------------------------------------------
 
-// ----------  HELPERS  --------------------------------------------------------
+// ----------  DRAW HELPERS  ---------------------------------------------------
 
 function debugRegions(str: string): string {
   return str.split('\n').map((line, idx) => {
@@ -271,75 +287,123 @@ function debugRegions(str: string): string {
 
 void (debugRegions)
 
-// ----------  END HELPERS  ----------------------------------------------------
-
-const dungeon = dungeonGen.run()
-console.log({ dungeon })
-
 function drawRooms(dungeon: Dungeon, grid: string[][]): void {
-  dungeon.rooms.forEach((room, i) => {
-    if (room === null) return
+  dungeon.regions.forEach((region, index) => {
+    const regionX = (index % 3) * REGION_SIZE.width
+    const regionY = Math.floor(index / 3) * REGION_SIZE.height
 
-    const regionX = (i % 3) * REGION_SIZE.width
-    const regionY = Math.floor(i / 3) * REGION_SIZE.height
+    if (isRoom(region)) {
+      const { offset, size } = region
 
-    const { offset, size } = room
+      const left = regionX + offset.dx
+      const top = regionY + offset.dy
+      const right = left + size.width - 1
+      const bottom = top + size.height - 1
 
-    const left = regionX + offset.x
-    const top = regionY + offset.y
-    const right = left + size.width - 1
-    const bottom = top + size.height - 1
+      for (let y = top; y <= bottom; y += 1) {
+        for (let x = left; x <= right; x += 1) {
+          if (
+            x < 0 || x >= SCREEN_WIDTH
+            || y < 0 || y >= SCREEN_HEIGHT
+          ) {
+            continue
+          }
 
-    for (let y = top; y <= bottom; y += 1) {
-      for (let x = left; x <= right; x += 1) {
-        if (
-          x < 0 || x >= SCREEN_WIDTH
-          || y < 0 || y >= SCREEN_HEIGHT
-        ) {
-          continue
-        }
-
-        if (y === top || y === bottom) {
-          grid[y][x] = '-'
-        } else if (x === left || x === right) {
-          grid[y][x] = '|'
-        } else {
-          grid[y][x] = '.'
+          if (y === top || y === bottom) {
+            grid[y][x] = '-'
+          } else if (x === left || x === right) {
+            grid[y][x] = '|'
+          } else {
+            grid[y][x] = '.'
+          }
         }
       }
+    } else {
+      grid[regionY + region.offset.dy][regionX + region.offset.dx] = 'x'
     }
   })
 }
 
 function drawTunnels(dungeon: Dungeon, grid: string[][]): void {
-  // todo
-  void (dungeon)
-  void (grid)
-
   for (const tunnel of dungeon.tunnels) {
     for (const point of tunnel.points) {
       grid[point.y][point.x] = '#'
     }
-    // todo remove if
-    if (tunnel.points.length) {
-      const first = tunnel.points[0]
-      const last = tunnel.points.at(-1)!
-      grid[first.y][first.x] = '+'
-      grid[last.y][last.x] = '+'
+
+    const from = tunnel.points[0]
+    const fromRowMul = Math.floor(from.y / REGION_SIZE.height)
+    const fromRegion = 3 * fromRowMul + Math.floor(from.x / REGION_SIZE.width)
+    if (isRoom(dungeon.regions[fromRegion])) {
+      grid[from.y][from.x] = '+'
+    }
+
+    const to = tunnel.points.at(-1)!
+    const toRowMul = Math.floor(to.y / REGION_SIZE.height)
+    const toRegion = 3 * toRowMul + Math.floor(to.x / REGION_SIZE.width)
+    if (isRoom(dungeon.regions[toRegion])) {
+      grid[to.y][to.x] = '+'
     }
   }
 }
 
-const grid = Array.from(
-  { length: SCREEN_HEIGHT },
-  () => Array<string>(SCREEN_WIDTH).fill(' '),
-)
+// ----------  END DRAW HELPERS  -----------------------------------------------
 
-drawRooms(dungeon, grid)
-drawTunnels(dungeon, grid)
+let xoshiroSeed = 0
 
 const term = document.querySelector<HTMLPreElement>('#term')!
-term.innerHTML = grid.map((row) => row.join('')).join('\n')
+const lastRunType = document.querySelector('#last-run-type')!
+
+function draw(rng: RandomNumberGenerator): void {
+  const dungeon = dungeonGen.run(rng)
+  console.log({ dungeon })
+
+  const grid = Array.from(
+    { length: SCREEN_HEIGHT },
+    () => Array<string>(SCREEN_WIDTH).fill(' '),
+  )
+
+  drawRooms(dungeon, grid)
+  drawTunnels(dungeon, grid)
+
+  term.innerHTML = grid.map((row) => row.join('')).join('\n')
+
+  if (rng === defaultRng) {
+    lastRunType.textContent = 'crypto'
+  } else if (rng === math) {
+    lastRunType.textContent = 'math'
+  } else {
+    lastRunType.textContent = `xoshiro (seed: ${xoshiroSeed})`
+  }
+}
+
+draw(defaultRng)
+
+document.querySelector<HTMLButtonElement>('#run-btn')!.addEventListener('click', () => {
+  const rng = document.querySelector<HTMLInputElement>('input[name="rng"]:checked')?.value
+
+  if (rng === 'crypto') {
+    draw(defaultRng)
+  } else if (rng === 'math') {
+    draw(math)
+  } else if (rng === 'xoshiro') {
+    draw(xoshiro128(xoshiroSeed))
+  } else {
+    alert(`Invalid rng selected: '${rng}'`)
+  }
+})
+
+const seedInput = document.querySelector<HTMLInputElement>('#xoshiro-seed-inp')!
+
+seedInput.addEventListener('change', function () {
+  const newValue = parseInt(this.value)
+  if (Number.isSafeInteger(newValue)) xoshiroSeed = newValue
+})
+
+document.querySelectorAll<HTMLInputElement>('input[name="rng"]').forEach((radio) => {
+  radio.addEventListener('change', () => {
+    seedInput.disabled = radio.value !== 'xoshiro'
+  })
+})
 
 /**
  *    0        1         2         3         4         5         6         7         8

@@ -10,27 +10,62 @@
   <body>
     <h1>Rogue</h1>
 
-<!--    <pre class="terminal">
-       +-----------+
-       |...........|
-       |...........|
-       +-------+---+
-               #
-               #
-        ########
-  +-----+------------+
-  |.................. ###
-  |..................|  #  +------------+
-  |..................|  ###+............|
-  |..................|     |............|
-  |..................|     |............|
-  +------------------+     +------------+
-    </pre>-->
+    <div class="main-container">
+      <pre class="terminal" id="term"></pre>
 
-    <pre class="terminal" id="term">
+      <div class="options-container">
+        <h2>Options</h2>
 
-    </pre>
+        <div class="rng-options">
+          <span>Random number generator:</span>
 
-    <script type="module" src="./main2.ts"></script>
+          <label>
+            <input type="radio" name="rng" value="crypto" checked>
+            Crypto
+          </label>
+
+          <label>
+            <input type="radio" name="rng" value="math">
+            Math
+          </label>
+
+          <div class="xoshiro-option">
+            <label>
+              <input type="radio" name="rng" value="xoshiro">
+              Xoshiro
+            </label>
+
+            <input
+              id="xoshiro-seed-inp"
+              type="number"
+              value="0"
+              disabled
+            >
+          </div>
+
+          <button class="run-btn" id="run-btn">Run</button>
+
+          <div class="last-run">
+            Last run: <strong id="last-run-type">—</strong>
+          </div>
+        </div>
+
+        <div class="debug-options">
+          <h3>Debug</h3>
+
+          <label>
+            <input type="checkbox" id="debug-regions">
+            Debug regions
+          </label>
+
+          <label>
+            <input type="checkbox" id="debug-tunnels">
+            Debug tunnels
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="./main.ts"></script>
   </body>
 </html>

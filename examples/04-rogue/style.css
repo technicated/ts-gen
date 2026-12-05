@@ -1,19 +1,114 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 24px;
+  font-family: system-ui, sans-serif;
+  color: #333;
+}
+
+h1 {
+  margin: 0 0 24px;
+}
+
+.main-container {
+  display: flex;
+  align-items: flex-start;
+  gap: 32px;
+}
+
 .terminal {
-    display: inline-block;
-    box-sizing: content-box;
-    margin: 0;
-    padding: 0;
+  display: inline-block;
+  box-sizing: content-box;
+  margin: 0;
+  padding: 8px;
 
-    font-family: monospace;
-    font-size: 16px;
-    line-height: 1;
+  font-family: monospace;
+  font-size: 16px;
+  line-height: 1;
 
-    white-space: pre;
-    width: 80ch;
-    height: 24lh;
-    overflow: hidden;
+  white-space: pre;
+  width: 80ch;
+  height: 24lh;
+  overflow: hidden;
 
-    padding: 8px;
-    background-color: black;
-    color: white;
+  background-color: black;
+  color: white;
+  flex-shrink: 0;
+}
+
+.options-container {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 260px;
+}
+
+.options-container h2 {
+  font-size: 1.25rem;
+  margin: 0;
+}
+
+.rng-options,
+.debug-options {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.rng-options label,
+.debug-options label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.xoshiro-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.xoshiro-option input[type="number"] {
+  width: 90px;
+  padding: 4px 6px;
+}
+
+.debug-options {
+  border-top: 1px solid #ddd;
+  padding-top: 16px;
+  width: 100%;
+}
+
+.debug-options h3 {
+  font-size: 1rem;
+  margin: 0;
+}
+
+.run-btn {
+  padding: 9px 16px;
+  border: none;
+  border-radius: 4px;
+  background: #333;
+  color: white;
+  font: inherit;
+  cursor: pointer;
+}
+
+.run-btn:hover {
+  background: #555;
+}
+
+.last-run {
+  font-size: 0.85rem;
+  color: #888;
+}
+
+.last-run strong {
+  color: #333;
+  font-weight: 600;
+  text-transform: capitalize;
 }
