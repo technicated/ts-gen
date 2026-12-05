@@ -171,6 +171,7 @@ function draw(rng: RandomNumberGenerator): void {
   } else {
     lastRunType.textContent = `xoshiro (seed: ${xoshiroSeed})`
   }
+
   lastRunType.textContent += `, ${useColors ? 'color' : 'no color'}`
 }
 

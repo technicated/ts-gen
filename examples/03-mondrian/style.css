@@ -1,24 +1,87 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 24px;
+  font-family: system-ui, sans-serif;
+  color: #333;
+}
+
+h1 {
+  margin: 0 0 24px;
+}
+
 .main-container {
   display: flex;
-  gap: 20px;
+  align-items: flex-start;
+  gap: 32px;
+}
+
+#container {
+  width: 600px;
+  height: 600px;
+  flex-shrink: 0;
 }
 
 .options-container {
-  align-content: start;
-  border: 1px solid red;
-  display: grid;
-  gap: 8px;
-  grid-template-columns: 100px auto;
-  padding: 0 8px;
-}
-
-.options-container .rng-btn {
-  grid-column: 1;
-  height: 25px;
-}
-
-.options-container .xoshiro-seed {
-  align-items: center;
   display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 260px;
+}
+
+.options-container h2 {
+  font-size: 1.25rem;
+  margin: 0;
+}
+
+.rng-options {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.rng-options label {
+  display: flex;
+  align-items: center;
   gap: 8px;
+  cursor: pointer;
+}
+
+.xoshiro-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.xoshiro-option input[type="number"] {
+  width: 90px;
+  padding: 4px 6px;
+}
+
+.run-btn {
+  padding: 9px 16px;
+  border: none;
+  border-radius: 4px;
+  background: #333;
+  color: white;
+  font: inherit;
+  cursor: pointer;
+}
+
+.run-btn:hover {
+  background: #555;
+}
+
+.last-run {
+  font-size: 0.85rem;
+  color: #888;
+}
+
+.last-run strong {
+  color: #333;
+  font-weight: 600;
+  text-transform: capitalize;
 }

@@ -277,25 +277,40 @@ const svgGen: Gen<SVGSVGElement> = Gen.safeInteger({ min: 12, max: 22 })
 
 let xoshiroSeed = 0
 
-document.querySelector<HTMLButtonElement>('#crypto-rng-btn')!.addEventListener('click', () => {
-  draw(defaultRng)
+const seedInput = document.querySelector<HTMLInputElement>('#xoshiro-seed-inp')!
+
+seedInput.addEventListener('change', function () {
+  const newValue = parseInt(this.value)
+  if (Number.isSafeInteger(newValue)) xoshiroSeed = newValue
 })
 
-document.querySelector<HTMLInputElement>('#math-rng-btn')!.addEventListener('click', () => {
-  draw(math)
-})
-
-document.querySelector<HTMLInputElement>('#xoshiro-rng-btn')!.addEventListener('click', () => {
-  draw(xoshiro128(xoshiroSeed))
+document.querySelectorAll<HTMLInputElement>('input[name="rng"]').forEach((radio) => {
+  radio.addEventListener('change', () => {
+    seedInput.disabled = radio.value !== 'xoshiro'
+  })
 })
 
 document.querySelector<HTMLInputElement>('#xoshiro-seed-inp')!.addEventListener('change', function () {
   const newValue = parseInt(this.value)
   if (Number.isSafeInteger(newValue)) xoshiroSeed = newValue
-  draw(xoshiro128(xoshiroSeed))
+})
+
+document.querySelector<HTMLButtonElement>('#run-btn')!.addEventListener('click', () => {
+  const rng = document.querySelector<HTMLInputElement>('input[name="rng"]:checked')?.value
+
+  if (rng === 'crypto') {
+    draw(defaultRng)
+  } else if (rng === 'math') {
+    draw(math)
+  } else if (rng === 'xoshiro') {
+    draw(xoshiro128(xoshiroSeed))
+  } else {
+    alert(`Invalid rng selected: '${rng}'`)
+  }
 })
 
 const div = document.querySelector<HTMLCanvasElement>('#container')!
+const lastRunType = document.querySelector('#last-run-type')!
 
 function draw(rng: RandomNumberGenerator): void {
   try {
@@ -306,6 +321,14 @@ function draw(rng: RandomNumberGenerator): void {
     }
 
     div.appendChild(svg)
+
+    if (rng === defaultRng) {
+      lastRunType.textContent = 'crypto'
+    } else if (rng === math) {
+      lastRunType.textContent = 'math'
+    } else {
+      lastRunType.textContent = `xoshiro (seed: ${xoshiroSeed})`
+    }
   } catch (err) {
     alert('Cannot generate: ' + err)
   }
