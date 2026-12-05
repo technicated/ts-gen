@@ -12,39 +12,45 @@
 
     <div class="main-container">
       <div class="textarea-container">
-        Write some text!
+        <label for="input">Write some text!</label>
         <textarea class="textarea" id="input"></textarea>
       </div>
 
-      <div class="options-container">
-        <span>Zalgo intensity:</span>
-
-        <span>
-          <input checked class="zalgo-radio" id="zalgo-tame" name="zalgo-intensity" type="radio" value="tame"/>
-          <label>Tame</label>
-        </span>
-
-        <span>
-          <input class="zalgo-radio" id="zalgo-low" name="zalgo-intensity" type="radio" value="low"/>
-          <label>Low</label>
-        </span>
-
-        <span>
-          <input class="zalgo-radio" id="zalgo-medium" name="zalgo-intensity" type="radio" value="medium"/>
-          <label>Medium</label>
-        </span>
-
-        <span>
-          <input class="zalgo-radio" id="zalgo-high" name="zalgo-intensity" type="radio" value="high"/>
-          <label>High</label>
-        </span>
-
-        <button id="re-run-btn">Re-run!</button>
+      <div class="textarea-container">
+        <label for="output">Zalgo version:</label>
+        <textarea class="textarea" id="output" readonly></textarea>
       </div>
 
-      <div class="textarea-container">
-        Zalgo version:
-        <textarea class="textarea" id="output" readonly></textarea>
+      <div class="options-container">
+        <h2>Options</h2>
+
+        <span>Zalgo intensity:</span>
+
+        <label>
+          <input checked class="zalgo-radio" id="zalgo-tame" name="zalgo-intensity" type="radio" value="tame">
+          Tame
+        </label>
+
+        <label>
+          <input class="zalgo-radio" id="zalgo-low" name="zalgo-intensity" type="radio" value="low">
+          Low
+        </label>
+
+        <label>
+          <input class="zalgo-radio" id="zalgo-medium" name="zalgo-intensity" type="radio" value="medium">
+          Medium
+        </label>
+
+        <label>
+          <input class="zalgo-radio" id="zalgo-high" name="zalgo-intensity" type="radio" value="high">
+          High
+        </label>
+
+        <button id="re-run-btn">Re-run!</button>
+
+        <div class="rng-info">
+          Randomness source: <strong>Crypto</strong>
+        </div>
       </div>
     </div>
 
