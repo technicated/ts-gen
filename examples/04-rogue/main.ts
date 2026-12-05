@@ -349,7 +349,10 @@ function drawTunnels(dungeon: Dungeon, grid: string[][]): void {
 // ----------  END DRAW HELPERS  -----------------------------------------------
 
 let xoshiroSeed = 0
+let debugRegionsOn = false
+let debugTunnelsOn = false
 
+let lastString = ''
 const term = document.querySelector<HTMLPreElement>('#term')!
 const lastRunType = document.querySelector('#last-run-type')!
 
@@ -365,7 +368,9 @@ function draw(rng: RandomNumberGenerator): void {
   drawRooms(dungeon, grid)
   drawTunnels(dungeon, grid)
 
-  term.innerHTML = grid.map((row) => row.join('')).join('\n')
+  let str = lastString = grid.map((row) => row.join('')).join('\n')
+  if (debugRegionsOn) str = debugRegions(str)
+  term.innerHTML = str
 
   if (rng === defaultRng) {
     lastRunType.textContent = 'crypto'
@@ -403,6 +408,18 @@ document.querySelectorAll<HTMLInputElement>('input[name="rng"]').forEach((radio)
   radio.addEventListener('change', () => {
     seedInput.disabled = radio.value !== 'xoshiro'
   })
+})
+
+document.querySelector<HTMLInputElement>('#debug-regions')!.addEventListener('change', function () {
+  debugRegionsOn = this.checked
+
+  let str = lastString
+  if (debugRegionsOn) str = debugRegions(str)
+  term.innerHTML = str
+})
+
+document.querySelector<HTMLInputElement>('#debug-tunnels')!.addEventListener('change', function () {
+  debugTunnelsOn = this.checked
 })
 
 /**
