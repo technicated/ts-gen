@@ -12,68 +12,41 @@ const colors = [
 let xoshiroSeed = 0
 let useColors = false
 
-document.querySelector<HTMLInputElement>('#crypto-rng-btn')!.addEventListener('click', () => {
-  draw(defaultRng)
-})
+const seedInput = document.querySelector<HTMLInputElement>('#xoshiro-seed-inp')!
 
-document.querySelector<HTMLInputElement>('#math-rng-btn')!.addEventListener('click', () => {
-  draw(math)
-})
-
-document.querySelector<HTMLInputElement>('#xoshiro-rng-btn')!.addEventListener('click', () => {
-  draw(xoshiro128(xoshiroSeed))
-})
-
-document.querySelector<HTMLInputElement>('#xoshiro-seed-inp')!.addEventListener('change', function () {
+seedInput.addEventListener('change', function () {
   const newValue = parseInt(this.value)
   if (Number.isSafeInteger(newValue)) xoshiroSeed = newValue
-  draw(xoshiro128(xoshiroSeed))
+})
+
+document.querySelectorAll<HTMLInputElement>('input[name="rng"]').forEach((radio) => {
+  radio.addEventListener('change', () => {
+    seedInput.disabled = radio.value !== 'xoshiro'
+  })
+})
+
+document.querySelector<HTMLButtonElement>('#run-btn')!.addEventListener('click', () => {
+  const rng = document.querySelector<HTMLInputElement>('input[name="rng"]:checked')?.value
+
+  if (rng === 'crypto') {
+    draw(defaultRng)
+  } else if (rng === 'math') {
+    draw(math)
+  } else if (rng === 'xoshiro') {
+    draw(xoshiro128(xoshiroSeed))
+  } else {
+    alert(`Invalid rng selected: '${rng}'`)
+  }
 })
 
 document.querySelector<HTMLInputElement>('#color-toggle-check')!.addEventListener('change', function () {
   useColors = this.checked
 })
 
-/* document.querySelector<HTMLInputElement>('#crypto-rng')!.addEventListener('change', () => {
-  draw()
-  store.send({ case: 'changeRng', selection: 'crypto' })
-})
-
-document.querySelector<HTMLInputElement>('#run-crypto')!.addEventListener('click', () => {
-  if (store.state.rng === 'crypto') {
-    draw(defaultRng)
-  }
-})
-
-document.querySelector<HTMLInputElement>('#math-rng')!.addEventListener('change', () => {
-  store.send({ case: 'changeRng', selection: 'math' })
-})
-
-document.querySelector<HTMLInputElement>('#xoshiro-rng')!.addEventListener('change', () => {
-  store.send({ case: 'changeRng', selection: 'xoshiro' })
-})
-
-document.querySelector<HTMLInputElement>('#xoshiro-seed')!.addEventListener('change', function () {
-  store.send({ case: 'changeXoshiroSeed', value: parseInt(this.value) })
-}) */
-
 const canvasRect = new Rect(0, 0, 600, 600)
 const mainArea = canvasRect.insetBy(130, 100)
 const numLines = 80
 const numSegments = 80
-
-/* const pathGen: Gen<SVGPathElement> = Gen.zip(
-  Gen.safeInteger({ min: 100, max: 500 }),
-  Gen.safeInteger({ min: 100, max: 500 }),
-  Gen.safeInteger({ min: 100, max: 500 }),
-  Gen.safeInteger({ min: 100, max: 500 }),
-).map(([x1, y1, x2, y2]) => {
-  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-  path.setAttribute('d', `M ${x1} ${y1} L ${x2} ${y2}`)
-  path.setAttribute('stroke', 'red')
-  path.setAttribute('fill', 'cyan')
-  return path
-}) */
 
 const f = (x: number): number => {
   if (x <= 0) return 0
@@ -180,6 +153,7 @@ const svgGen: Gen<SVGSVGElement> = pathsGen.map((paths) => {
 })
 
 const div = document.querySelector<HTMLCanvasElement>('#container')!
+const lastRunType = document.querySelector('#last-run-type')!
 
 function draw(rng: RandomNumberGenerator): void {
   const svg = svgGen.run(rng)
@@ -189,6 +163,15 @@ function draw(rng: RandomNumberGenerator): void {
   }
 
   div.appendChild(svg)
+
+  if (rng === defaultRng) {
+    lastRunType.textContent = 'crypto'
+  } else if (rng === math) {
+    lastRunType.textContent = 'math'
+  } else {
+    lastRunType.textContent = `xoshiro (seed: ${xoshiroSeed})`
+  }
+  lastRunType.textContent += `, ${useColors ? 'color' : 'no color'}`
 }
 
 draw(defaultRng)

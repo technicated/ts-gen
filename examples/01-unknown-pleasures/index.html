@@ -14,18 +14,47 @@
       <div class="options-container">
         <h1 class="title">Options</h1>
 
-        <button class="rng-btn" id="crypto-rng-btn">Run crypto</button>
-        <button class="rng-btn" id="math-rng-btn">Run math</button>
-        <button class="rng-btn" id="xoshiro-rng-btn">Run xoshiro</button>
-        
-        <div class="xoshiro-seed">
-          Seed:
-          <input id="xoshiro-seed-inp" type="number" value="0">
+        <div class="rng-options">
+          <label>
+            <input type="radio" name="rng" value="crypto" checked>
+            Crypto
+          </label>
+
+          <label>
+            <input type="radio" name="rng" value="math">
+            Math
+          </label>
+
+          <div class="xoshiro-option">
+            <label>
+              <input type="radio" name="rng" value="xoshiro">
+              Xoshiro
+            </label>
+
+            <input
+              id="xoshiro-seed-inp"
+              type="number"
+              value="0"
+              disabled
+            >
+          </div>
         </div>
 
-        <div class="color-toggle">
-          <input id="color-toggle-check" type="checkbox"/>
-          <label>Use colors (applies to next generation)</label>
+        <button class="run-btn" id="run-btn">Run</button>
+
+        <div class="last-run">
+          Last run: <strong id="last-run-type">—</strong>
+        </div>
+
+        <div class="color-options">
+          <h2>Colours</h2>
+
+          <label>
+            <input id="color-toggle-check" type="checkbox">
+            Use colors
+          </label>
+
+          <p class="hint">Applies to next generation</p>
         </div>
       </div>
     </div>
