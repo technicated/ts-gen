@@ -95,6 +95,17 @@ function isRoom(region: Region): region is Room {
   return 'size' in region
 }
 
+function tellRegionIdx(x: number, y: number): number | undefined {
+  if (x < 0) return undefined
+  if (x >= REGION_SIZE.width * 3) return undefined
+
+  if (y < 0) return undefined
+  if (y >= REGION_SIZE.height * 3) return undefined
+
+  const mul = Math.floor(y / REGION_SIZE.height)
+  return 3 * mul + Math.floor(x / REGION_SIZE.width)
+}
+
 // ----------  END HELPERS  ----------------------------------------------------
 
 // ----------  GEN  ------------------------------------------------------------
@@ -287,7 +298,7 @@ function debugRegions(str: string): string {
 
 void (debugRegions)
 
-function drawRooms(dungeon: Dungeon, grid: string[][]): void {
+function drawRooms(dungeon: Dungeon, grid: HTMLSpanElement[][]): void {
   dungeon.regions.forEach((region, index) => {
     const regionX = (index % 3) * REGION_SIZE.width
     const regionY = Math.floor(index / 3) * REGION_SIZE.height
@@ -310,39 +321,47 @@ function drawRooms(dungeon: Dungeon, grid: string[][]): void {
           }
 
           if (y === top || y === bottom) {
-            grid[y][x] = '-'
+            grid[y][x].textContent = '-'
           } else if (x === left || x === right) {
-            grid[y][x] = '|'
+            grid[y][x].textContent = '|'
           } else {
-            grid[y][x] = '.'
+            grid[y][x].textContent = '.'
           }
         }
       }
     } else {
-      grid[regionY + region.offset.dy][regionX + region.offset.dx] = 'x'
+      const el = grid[regionY + region.offset.dy][regionX + region.offset.dx]
+      el.dataset.anchor = ''
+      el.textContent = 'x'
     }
   })
 }
 
-function drawTunnels(dungeon: Dungeon, grid: string[][]): void {
+function drawTunnels(dungeon: Dungeon, grid: HTMLSpanElement[][]): void {
+  let tunnelIdx = 0
+
   for (const tunnel of dungeon.tunnels) {
     for (const point of tunnel.points) {
-      grid[point.y][point.x] = '#'
+      const el = grid[point.y][point.x]
+      el.dataset.tunnel = `${tunnelIdx}`
+      el.textContent = '#'
     }
 
     const from = tunnel.points[0]
     const fromRowMul = Math.floor(from.y / REGION_SIZE.height)
     const fromRegion = 3 * fromRowMul + Math.floor(from.x / REGION_SIZE.width)
     if (isRoom(dungeon.regions[fromRegion])) {
-      grid[from.y][from.x] = '+'
+      grid[from.y][from.x].textContent = '+'
     }
 
     const to = tunnel.points.at(-1)!
     const toRowMul = Math.floor(to.y / REGION_SIZE.height)
     const toRegion = 3 * toRowMul + Math.floor(to.x / REGION_SIZE.width)
     if (isRoom(dungeon.regions[toRegion])) {
-      grid[to.y][to.x] = '+'
+      grid[to.y][to.x].textContent = '+'
     }
+
+    tunnelIdx += 1
   }
 }
 
@@ -352,7 +371,19 @@ let xoshiroSeed = 0
 let debugRegionsOn = false
 let debugTunnelsOn = false
 
-let lastString = ''
+const debugColors = [
+  'gold',
+  'coral',
+  'teal',
+  'dodgerblue',
+  'limegreen',
+  'turquoise',
+  'goldenrod',
+  'seagreen',
+  // 'steelblue',
+]
+
+let lastGrid: HTMLSpanElement[][] = []
 const term = document.querySelector<HTMLPreElement>('#term')!
 const lastRunType = document.querySelector('#last-run-type')!
 
@@ -360,17 +391,22 @@ function draw(rng: RandomNumberGenerator): void {
   const dungeon = dungeonGen.run(rng)
   console.log({ dungeon })
 
-  const grid = Array.from(
-    { length: SCREEN_HEIGHT },
-    () => Array<string>(SCREEN_WIDTH).fill(' '),
+  const grid = Array.from({ length: SCREEN_HEIGHT }, (...[, y]) =>
+    Array.from({ length: SCREEN_WIDTH }, (...[, x]) => {
+      const el = document.createElement('span')
+      el.textContent = ' '
+
+      const regionIdx = tellRegionIdx(x, y)
+      if (regionIdx !== undefined) el.dataset.region = `${regionIdx}`
+
+      return el
+    }),
   )
 
   drawRooms(dungeon, grid)
   drawTunnels(dungeon, grid)
 
-  let str = lastString = grid.map((row) => row.join('')).join('\n')
-  if (debugRegionsOn) str = debugRegions(str)
-  term.innerHTML = str
+  lastGrid = grid
 
   if (rng === defaultRng) {
     lastRunType.textContent = 'crypto'
@@ -381,7 +417,50 @@ function draw(rng: RandomNumberGenerator): void {
   }
 }
 
+function render(): void {
+  term.innerHTML = ''
+
+  for (const line of lastGrid) {
+    for (const span of line) {
+      if (debugRegionsOn) {
+        const n = parseInt(span.dataset.region!) % 2
+        span.style.background = isNaN(n) ? '' : (n % 2 === 0 ? 'darkred' : 'indigo')
+      } else {
+        span.style.background = ''
+      }
+
+      if (debugTunnelsOn) {
+        const t = parseInt(span.dataset.tunnel!)
+        const color = debugColors[t]
+
+        if (color) {
+          span.style.color = color
+        } else {
+          span.style.color = ''
+        }
+
+        if (span.dataset.anchor === '') {
+          span.style.background = 'white'
+          span.style.color = 'black'
+          span.textContent = 'x'
+        }
+      } else {
+        span.style.color = ''
+
+        if (span.dataset.anchor === '') {
+          span.textContent = '#'
+        }
+      }
+
+      term.appendChild(span)
+    }
+
+    term.append('\n')
+  }
+}
+
 draw(defaultRng)
+render()
 
 document.querySelector<HTMLButtonElement>('#run-btn')!.addEventListener('click', () => {
   const rng = document.querySelector<HTMLInputElement>('input[name="rng"]:checked')?.value
@@ -395,6 +474,8 @@ document.querySelector<HTMLButtonElement>('#run-btn')!.addEventListener('click',
   } else {
     alert(`Invalid rng selected: '${rng}'`)
   }
+
+  render()
 })
 
 const seedInput = document.querySelector<HTMLInputElement>('#xoshiro-seed-inp')!
@@ -412,14 +493,12 @@ document.querySelectorAll<HTMLInputElement>('input[name="rng"]').forEach((radio)
 
 document.querySelector<HTMLInputElement>('#debug-regions')!.addEventListener('change', function () {
   debugRegionsOn = this.checked
-
-  let str = lastString
-  if (debugRegionsOn) str = debugRegions(str)
-  term.innerHTML = str
+  render()
 })
 
 document.querySelector<HTMLInputElement>('#debug-tunnels')!.addEventListener('change', function () {
   debugTunnelsOn = this.checked
+  render()
 })
 
 /**
