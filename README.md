@@ -207,24 +207,24 @@ const consonantGen = Gen.lowercaseLetter.filter((c) => !vowels.includes(c))
 const cvc = Gen.zip(consonantGen, vowelGen, consonantGen)
   .map((items) => items.join(''))
 
-const hypenGen = Gen.always('-')
+const hyphenGen = Gen.always('-')
 
-// 6 lowercase letters, an hypen, 6 lowercase letters, an hypen, 6 lowercase letters
-const rawPwdGen = Gen.zip(cvc, cvc, hypenGen, cvc, cvc, hypenGen, cvc, cvc)
-  .map((items) => items.join('')),
+// 6 lowercase letters, an hyphen, 6 lowercase letters, an hyphen, 6 lowercase letters
+const rawPwdGen = Gen.zip(cvc, cvc, hyphenGen, cvc, cvc, hyphenGen, cvc, cvc)
+  .map((items) => items.join(''))
 
 const pwdGen = Gen.zip(
   rawPwdGen,
   Gen.elementOf([5, 7, 12, 14, 19]),
   Gen.safeInteger({ min: 0, max: 9 }),
 ).flatMap(([pwd, digitSlot, digit]) => {
-  // replace a slot around the hypens or at the end with a digit
+  // replace a slot around the hyphens or at the end with a digit
   const result = pwd.slice(0, digitSlot) + digit + pwd.slice(digitSlot + 1)
 
   return Gen.safeInteger({ min: 0, max: 19 })
     .filter((n) => n !== 6 && n !== 13 && n !== digitSlot)
     .map((uppercaseSlot) => {
-      // replace a letter (not the hypens nor the digit) with its uppercase version
+      // replace a letter (not the hyphens nor the digit) with its uppercase version
       return result.slice(0, uppercaseSlot)
         + result[uppercaseSlot].toUpperCase()
         + result.slice(uppercaseSlot + 1)
@@ -261,15 +261,25 @@ The library provides these built-in sources:
 
 | Source | Description |
 |---|---|
-| `crypto` | Uses Web Crypto to produce cryptographically secure random values. This is the default source. |
+| `crypto(bufferSize?)` | Uses Web Crypto to produce cryptographically secure random values. |
 | `math` | Uses `Math.random()`. It is not cryptographically secure. |
 | `xoshiro128(seed?)` | A fast, seeded xoshiro128++ pseudorandom number generator. |
+| `defaultRng` | This is the default source, and it uses `crypto()`. |
 
 A seeded pseudorandom number generator produces the same sequence of values when initialized with the same seed. This is useful for reproducible examples, tests, and simulations.
 
 Use `crypto` when cryptographic security is required. The `math` and `xoshiro128` sources are not cryptographically secure.
 
-You can also provide a custom source by constructing a `RandomNumberGenerator` with a function that returns an unsigned 32-bit integer.
+You can also provide a custom source by constructing a `RandomNumberGenerator` with a function that returns an unsigned 32-bit integer:
+
+```typescript
+// remember to return an uniformly distributed integer!
+const customRng = new RandomNumberGenerator(() => {
+  return Math.floor(Math.random() * 2 ** 32)
+})
+
+const value = Gen.safeInteger().run(customRng)
+```
 
 ## Design
 
