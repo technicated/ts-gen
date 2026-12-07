@@ -12,7 +12,7 @@ Inspired by [Point-Free's Swift Gen library](https://github.com/pointfreeco/swif
 - **Primitive and Unicode generators:** generate booleans, numbers, safe integers, ASCII and Latin-1 characters, letters, digits, code points, and Unicode scalar values.
 - **Collection generators:** generate arrays, objects, sets, shuffled collections, and randomly selected elements.
 - **Useful combinators:** filter or transform generated values, retry failed generation, and select generators using weighted probabilities.
-- **Pluggable randomness:** use Web Crypto, `Math.random()`, or a seeded xoshiro128++ pseudorandom number generator.
+- **Pluggable randomness:** use Web Crypto, `Math.random()`, or a seeded xoshiro128++ pseudorandom number generator. Or bring your own!
 
 ## Installation
 
@@ -25,9 +25,10 @@ npm install @technicated/ts-gen
 ```typescript
 import { Gen } from '@technicated/ts-gen'
 
-const age = Gen.safeInteger()
+const age = Gen.safeInteger({ min: 18, max: 99 })
 
 console.log(age.run())
+// 35 - for example
 ```
 
 A `Gen<Value>` describes a computation that can produce a value of type `Value`. Creating a generator does not generate a value; call `run()` to execute it.
@@ -51,31 +52,23 @@ console.log(user.run())
 For dependent generation, use `flatMap`:
 
 ```typescript
-const user = Gen.elementOf(['dog', 'cat', 'none'])
-  .flatMap((pet) => {
-    switch (pet) {
-      case 'dog':
-        return Gen.safeInteger().map((age) => ({
-          pet,
-          age,
-          name: Gen.always('Dog owner'),
-        }))
-      case 'cat':
-        return Gen.safeInteger().map((age) => ({
-          pet,
-          age,
-          name: Gen.always('Cat owner'),
-        }))
-      case 'none':
-        return Gen.always({
-          pet,
-          age: null,
-          name: 'No pets',
-        })
-    }
+interface Booking {
+  checkIn: Date
+  checkOut: Date
+}
+
+function randomDate(min: Date, max: Date): Gen<Date> { ... }
+
+const bookingGen: Gen<Booking> = randomDate(today, nextYear)
+  .flatMap((checkIn) => {
+    const maxCheckOut = addDays(checkIn, 14)
+
+    return randomDate(checkIn, maxCheckOut)
+      .map((checkOut) => ({ checkIn, checkOut }))
   })
 
-console.log(user.run())
+console.log(bookingGen.run())
+// { checkIn: 2026-12-07T..., checkOut: 2026-12-12T... } - for example
 ```
 
 ## API overview
@@ -99,7 +92,7 @@ The following generators are available as static properties or methods on `Gen`:
 | `Gen.codePoint()` | Generates a Unicode code point. |
 | `Gen.number()` | Generates a number in the range `[0, 1)`. |
 | `Gen.safeInteger()` | Generates a uniformly distributed safe integer. |
-| `Gen.unicodeScalarValue(bounds)` | Generates a Unicode scalar value within the specified bounds. |
+| `Gen.unicodeScalarValue()` | Generates a Unicode scalar value. |
 
 ### Creating generators
 
@@ -201,6 +194,47 @@ console.log(record.run())
 // { a: 0.23, Q: 0.81, m: 0.46, B: 0.09 } — for example
 ```
 
+### Password generation
+
+A contrived example of a password generation algorithm, inspired by Apple's default algorithm, which uses several of the library's functionalities:
+
+```typescript
+const vowels = ['a', 'e', 'i', 'o', 'u']
+const vowelGen = Gen.elementOf(vowels)
+const consonantGen = Gen.lowercaseLetter.filter((c) => !vowels.includes(c))
+
+// a consonant-vowel-consonant triplet generator
+const cvc = Gen.zip(consonantGen, vowelGen, consonantGen)
+  .map((items) => items.join(''))
+
+const hypenGen = Gen.always('-')
+
+// 6 lowercase letters, an hypen, 6 lowercase letters, an hypen, 6 lowercase letters
+const rawPwdGen = Gen.zip(cvc, cvc, hypenGen, cvc, cvc, hypenGen, cvc, cvc)
+  .map((items) => items.join('')),
+
+const pwdGen = Gen.zip(
+  rawPwdGen,
+  Gen.elementOf([5, 7, 12, 14, 19]),
+  Gen.safeInteger({ min: 0, max: 9 }),
+).flatMap(([pwd, digitSlot, digit]) => {
+  // replace a slot around the hypens or at the end with a digit
+  const result = pwd.slice(0, digitSlot) + digit + pwd.slice(digitSlot + 1)
+
+  return Gen.safeInteger({ min: 0, max: 19 })
+    .filter((n) => n !== 6 && n !== 13 && n !== digitSlot)
+    .map((uppercaseSlot) => {
+      // replace a letter (not the hypens nor the digit) with its uppercase version
+      return result.slice(0, uppercaseSlot)
+        + result[uppercaseSlot].toUpperCase()
+        + result.slice(uppercaseSlot + 1)
+    })
+})
+
+console.log(pwdGen.run())
+// 'fiXsax-1ajgis-fuxmuk' - for example
+```
+
 ## Randomness
 
 A generator is executed using a `RandomNumberGenerator`. By default, `run()` uses the library's default random number generator. You can also explicitly select a source or pass your own:
@@ -208,7 +242,7 @@ A generator is executed using a `RandomNumberGenerator`. By default, `run()` use
 ```typescript
 import {
   Gen,
-  RandomNumberGenerator,
+  math,
   xoshiro128,
 } from '@technicated/ts-gen'
 
@@ -216,7 +250,7 @@ import {
 const secureValue = Gen.safeInteger().run()
 
 // Math.random()-based source (not cryptographically secure).
-const quickValue = Gen.safeInteger().run(RandomNumberGenerator.math)
+const quickValue = Gen.safeInteger().run(math)
 
 // Seeded xoshiro128++ source.
 const reproducibleRng = xoshiro128(12345)
@@ -235,15 +269,7 @@ A seeded pseudorandom number generator produces the same sequence of values when
 
 Use `crypto` when cryptographic security is required. The `math` and `xoshiro128` sources are not cryptographically secure.
 
-You can also provide a custom source by constructing a `RandomNumberGenerator` with a function that returns an unsigned 32-bit integer:
-
-```typescript
-const customRng = new RandomNumberGenerator(() => {
-  return Math.floor(Math.random() * 2 ** 32)
-})
-
-const value = Gen.safeInteger().run(customRng)
-```
+You can also provide a custom source by constructing a `RandomNumberGenerator` with a function that returns an unsigned 32-bit integer.
 
 ## Design
 
@@ -257,8 +283,8 @@ API documentation is maintained alongside the implementation using JSDoc. Consul
 
 ## Project status
 
-[Add the current project status here: experimental, in active development, stable, etc.]
+In active development, almost stable.
 
 ## License
 
-[Add the chosen license here.]
+MIT
