@@ -1,24 +1,38 @@
 {
-  "name": "gen",
-  "version": "0.0.1",
+  "name": "@technicated/ts-gen",
+  "version": "0.9.0",
   "description": "Composable randomness for TypeScript",
-  "main": "index.js",
+  "license": "MIT",
+  "author": "technicated",
+  "main": "./build/main/index.js",
+  "types": "./build/main/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./build/main/index.d.ts",
+      "import": "./build/main/index.js"
+    }
+  },
+  "files": [
+    "build/main",
+    "README.md"
+  ],
   "scripts": {
     "build": "tsc",
     "examples": "node examples.mjs",
     "fix": "eslint src/** --fix",
     "test": "run-s build test:*",
     "test:lint": "eslint src/**",
-    "test:ava": "ava"
+    "test:ava": "ava",
+    "prepack": "npm run build",
+    "prepublishOnly": "npm test"
   },
   "keywords": [
-    "Randomness",
-    "RNG",
-    "Composable",
-    "Monad"
+    "random",
+    "randomness",
+    "rng",
+    "composable",
+    "monad"
   ],
-  "author": "technicated",
-  "license": "MIT",
   "devDependencies": {
     "@ava/typescript": "^6.0.0",
     "@eslint/js": "^10.0.1",
