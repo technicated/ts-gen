@@ -235,6 +235,34 @@ console.log(pwdGen.run())
 // 'fiXsax-1ajgis-fuxmuk' - for example
 ```
 
+## Demos
+
+The project includes four interactive examples showcasing different ways `Gen` can be used to build generative experiences, from creative visual experiments to procedural content generation.
+
+You can run any of them locally using the `examples` script, followed by the demo number:
+
+```sh
+npm run examples -- <1-4>
+```
+
+For example, `npm run examples -- 2` runs the Zalgo text demo.
+
+1. **Joy Division - Unknown Pleasures**
+
+   A generative recreation of the iconic album artwork by Joy Division. Inspired by [Point-Free's original Gen demo](https://www.pointfree.co/episodes/ep49-generative-art-part-1), it uses randomness to produce variations of the familiar waveform composition while keeping each result reproducible.
+
+2. **Zalgo Text**
+
+   Turn ordinary text into increasingly chaotic Zͧā̝͢l͔͚̔̏ͨgͪó̟̘̝͆ ̄̿teͭ͂̓͘͝xͨt̳ by appending randomly generated Unicode combining marks to each character. Experiment with four distortion levels (tame, low, medium, and high) to control just how corrupted the result becomes.
+
+3. **Mondrian**
+
+   Generate geometric compositions inspired by [Piet Mondrian's abstract paintings](https://www.google.com/search?udm=2&q=%C2%A0mondrian). Rectangular regions are recursively subdivided into smaller areas, then filled with a carefully constrained selection of colors to create compositions with varied proportions and balance.
+
+4. **Rogue-like Dungeon**
+
+   Generate classic [Rogue](https://en.wikipedia.org/wiki/Rogue_(video_game))-style dungeons in an 80 × 24 character grid. Rooms are distributed across a 3 × 3 layout, with randomized dimensions and positions, demonstrating how `Gen` can be used to build more complex procedural-generation algorithms.
+
 ## Randomness
 
 A generator is executed using a `RandomNumberGenerator`. By default, `run()` uses the library's default random number generator. You can also explicitly select a source or pass your own:
