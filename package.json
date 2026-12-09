@@ -4,6 +4,7 @@
   "description": "Composable randomness for TypeScript",
   "license": "MIT",
   "author": "technicated",
+  "type": "module",
   "main": "./build/main/index.js",
   "types": "./build/main/index.d.ts",
   "exports": {
@@ -14,7 +15,8 @@
   },
   "files": [
     "build/main",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "tsc",
