@@ -1,6 +1,8 @@
 import { Gen, RandomNumberGenerator } from '../../src'
 import { defaultRng, math, xoshiro128 } from '../../src/lib/rngs'
 
+// https://www.maizure.org/projects/decoded-rogue/index.html
+
 // ----------  TYPES  ----------------------------------------------------------
 
 interface Connection {
