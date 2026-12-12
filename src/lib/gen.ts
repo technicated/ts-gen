@@ -1,6 +1,6 @@
-import { RandomNumberGenerator } from './random-number-generator'
-import { defaultRng } from './rngs'
-import { getCodePoint, isCodePoint } from './string-helpers'
+import { RandomNumberGenerator } from './random-number-generator.js'
+import { defaultRng } from './rngs/index.js'
+import { getCodePoint, isCodePoint } from './string-helpers.js'
 
 /**
  * A computation that produces a value of type {@link T} using a

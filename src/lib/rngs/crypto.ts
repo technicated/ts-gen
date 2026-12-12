@@ -1,4 +1,4 @@
-import { RandomNumberGenerator } from '../random-number-generator'
+import { RandomNumberGenerator } from '../random-number-generator.js'
 
 /**
  * Creates a new {@link RandomNumberGenerator} using the Web Crypto API.

@@ -1,7 +1,7 @@
 import anyTest, { TestFn } from 'ava'
-import { xoshiro128 } from './rngs/xoshiro'
-import { Gen } from './gen'
-import { RandomNumberGenerator } from './random-number-generator'
+import { xoshiro128 } from './rngs/xoshiro.js'
+import { Gen } from './gen.js'
+import { RandomNumberGenerator } from './random-number-generator.js'
 
 const test = anyTest as TestFn<{ rng: RandomNumberGenerator }>
 

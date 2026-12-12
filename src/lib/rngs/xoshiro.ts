@@ -1,4 +1,4 @@
-import { RandomNumberGenerator } from '../random-number-generator'
+import { RandomNumberGenerator } from '../random-number-generator.js'
 
 function createState(seed: number): [number, number, number, number] {
   if (!Number.isSafeInteger(seed)) {

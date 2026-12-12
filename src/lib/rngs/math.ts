@@ -1,4 +1,4 @@
-import { RandomNumberGenerator } from '../random-number-generator'
+import { RandomNumberGenerator } from '../random-number-generator.js'
 
 /**
  * A {@link RandomNumberGenerator} which uses {@link Math.random()} as its

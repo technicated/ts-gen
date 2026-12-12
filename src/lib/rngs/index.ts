@@ -1,8 +1,8 @@
-import { crypto } from './crypto'
+import { crypto } from './crypto.js'
 
-export * from './crypto'
-export * from './math'
-export * from './xoshiro'
+export * from './crypto.js'
+export * from './math.js'
+export * from './xoshiro.js'
 
 /**
  * The default, cryptographically secure {@link RandomNumberGenerator}.
